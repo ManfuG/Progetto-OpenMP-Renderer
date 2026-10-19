@@ -1,0 +1,1 @@
+# Progetto-OpenMP-Renderer
