@@ -1,0 +1,834 @@
+% Fonti principali: ../Slides/OpenMPproject.pdf (47 slide), appunti in
+% ../DispensePersonali/introduction.tex; fonti ufficiali in bibliografia.
+% Compilare da questa cartella: xelatex -interaction=nonstopmode -halt-on-error manualeOpenMP.tex (due volte).
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=21mm,headheight=14pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Pagella}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{Latin Modern Mono}[Scale=MatchLowercase]
+\usepackage[italian]{babel}
+\usepackage{amsmath,amssymb,graphicx,xcolor}
+\usepackage{enumitem,booktabs,tabularx,array,listings,needspace}
+\usepackage{microtype,fancyhdr,titlesec}
+\usepackage[hyphens]{url}
+\usepackage[unicode,hidelinks]{hyperref}
+\definecolor{lectureblue}{HTML}{084D70}
+\hypersetup{pdftitle={Manuale operativo per il primo progetto OpenMP},pdfauthor={Guida di studio basata sul materiale del corso di Marco Bertini}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt plus 1pt minus 1pt}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\setcounter{tocdepth}{1}
+\titleformat{\section}{\Large\sffamily\bfseries\color{lectureblue}}{\thesection}{.6em}{}
+\titleformat{\subsection}{\large\sffamily\bfseries\color{lectureblue}}{\thesubsection}{.6em}{}
+\titleformat{\subsubsection}{\normalsize\sffamily\bfseries}{}{0pt}{}
+\AddToHook{cmd/section/before}{\Needspace{13\baselineskip}}
+\AddToHook{cmd/subsection/before}{\Needspace{7\baselineskip}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily Primo progetto OpenMP}
+\fancyhead[R]{\small\sffamily Guida operativa}
+\fancyfoot[C]{\thepage}
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,breaklines=true,showstringspaces=false,frame=single,rulecolor=\color{black!15},xleftmargin=3pt,xrightmargin=3pt,aboveskip=6pt,belowskip=6pt}
+\newcommand{\esito}[1]{\par\smallskip\textbf{Prima di proseguire:} #1\par}
+\newcommand{\attenzione}[1]{\begin{quote}\small\textbf{Attenzione.} #1\end{quote}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\raggedbottom
+\begin{document}
+\begin{center}
+{\sffamily\color{lectureblue}\huge\bfseries Dal problema al progetto OpenMP\par}
+\vspace{7pt}
+{\Large Manuale operativo per il primo progetto\par}
+\vspace{5pt}
+{\small Metodo generale, applicazione al renderer, comandi e report riproducibile}
+\end{center}
+
+\textbf{Obiettivo.} Arrivare a un programma corretto, a misure difendibili e a una relazione che colleghi ogni conclusione a un'evidenza. Non esiste un pragma che parallelizzi qualsiasi algoritmo, né una guida che garantisca un voto o uno speedup: esistono dipendenze da rispettare e risultati da dimostrare.
+
+\textbf{Come leggerlo.} Segui i passi in ordine. Ogni passo termina con un risultato da ottenere prima di andare avanti. I richiami al renderer concretizzano il metodo sul progetto scelto nella repository; non sostituiscono l'implementazione. Il laboratorio allegato serve a provare compilatori, scheduling e analisi, \emph{non è il renderer da consegnare}.
+
+\textbf{Gerarchia delle fonti.} I requisiti del corso vengono da \path{../Slides/OpenMPproject.pdf}; le altre slide e gli appunti spiegano il metodo. Le fonti ufficiali chiariscono semantica e strumenti. Quando una raccomandazione operativa integra le slide, viene indicata come tale. Eventuali aggiornamenti su Moodle o del docente prevalgono su questa guida.
+
+\tableofcontents
+
+\section{Leggere la consegna prima di scrivere codice}
+\subsection{Cosa chiede davvero il professore}
+Le indicazioni sotto si riferiscono a \cite{progetto}. I numeri sono quelli delle pagine del PDF, incluse copertina e divisori.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{.19\linewidth}Yp{.13\linewidth}@{}}
+\toprule
+Ambito & Cosa deve risultare dal progetto & Slide \\
+\midrule
+Implementazione & Versione sequenziale e parallela in C/C++, OpenMP, ottimizzazione dei loop e sincronizzazione corretta; vettorizzazione dove applicabile. & 3 \\
+Artefatti & Codice pulito e documentato in repository \textbf{pubblica}; report tecnico con analisi delle prestazioni; presentazione di metodo, risultati e lezioni. & 4 \\
+Dati & Dimensioni significative, provenienza e preprocessing documentati. Circa 10 s sequenziali è una \emph{regola pratica}, non una soglia di validità universale. & 37 \\
+Esperimenti & Variare thread, scheduling/chunk, accessi alla memoria, layout, sincronizzazione pertinente e vettorizzazione. Motivare ciò che non è applicabile. & 38--39 \\
+Misure & Wall time; anche CPU time come metrica distinta. Almeno 5 misure, statistiche; 1--2 warm-up scartati; 5--10 ripetizioni e media/mediana con intervalli di confidenza. & 40--41 \\
+Analisi & Speedup rispetto al sequenziale, strong scaling, più dimensioni e varianti, correttezza, colli di bottiglia e discussione teorica. & 40, 42--43 \\
+Documentazione & README con build/run, tabella parametri e fonti dei dataset; commit piccoli e descrittivi, tag alle tappe principali. & 45 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+La slide 2 ammette lavoro individuale o in coppia \emph{solo per il corso da 9 crediti}; in coppia entrambi contribuiscono equamente e conoscono tutto il progetto. Le slide non fissano qui scadenza, numero di pagine del report o nome del file da caricare: controlla il canale ufficiale senza inventare vincoli.
+
+\textbf{Extra dichiarati:} weak scaling, analisi cache hit rate e analisi dettagliata dei report di vettorizzazione (slide 39--40). Generare un report SIMD resta una verifica pratica molto utile; non confonderla con un requisito extra obbligatorio. Weak scaling e strumenti avanzati non compensano correttezza o strong scaling mancanti.
+
+\subsection{Il caso scelto: renderer}
+Le slide 23--24 richiedono cerchi o altre forme semitrasparenti, coordinate 3D, ordine Z corretto e appartenenza valutata sul \textbf{centro del pixel}; immagini a varie risoluzioni e da centinaia a migliaia di forme. Le risoluzioni $512^2$, $1024^2$, $2048^2$ sono esempi, non l'unico insieme ammesso. Pixel, forme e tile sono opportunità da valutare, non tre implementazioni tutte obbligatorie. Le slide 25--26 descrivono invece \emph{image composition}, una variante distinta: non devi aggiungere COCO o augmentation al renderer senza motivo.
+
+\textbf{Peso orientativo della valutazione (slide 47):} correttezza 25\%, prestazioni 25\%, metodologia sperimentale 20\%, report/presentazione 20\%, qualità del codice 10\%. Non puntare tutto alla curva più alta: quasi metà della valutazione riguarda metodo, comunicazione e codice.
+\esito{una checklist dei vincoli del tuo problema e l'elenco di ciò che consegnerai.}
+
+\section{Passo 1 --- Definire il problema senza ambiguità}
+\subsection{Scrivere un contratto di una pagina}
+Rispondi per iscritto alle seguenti domande prima dei pragma.
+\begin{enumerate}
+\item \textbf{Input:} formato, dimensioni, intervalli leciti, dati vuoti o non validi, seed e origine. Quali parametri cambiano difficoltà o distribuzione del lavoro?
+\item \textbf{Output:} cosa deve essere identico al riferimento? Serve lo stesso insieme, lo stesso ordine, una tolleranza numerica, oppure una qualità approssimata esplicitamente ammessa?
+\item \textbf{Regole:} confini, pareggi, condizioni iniziali, criteri di arresto e ordine delle operazioni. Le decisioni non specificate vanno fissate una volta e condivise da tutte le varianti.
+\item \textbf{Costo:} quali sono le dimensioni indipendenti? Stima tempo, memoria totale e memoria per thread. Un array privato da $M$ byte costa circa $pM$ con $p$ copie.
+\item \textbf{Perimetro:} separa lettura/generazione dati, preprocessing, kernel, verifica e salvataggio. Quali di questi costi mostrerai anche end-to-end?
+\end{enumerate}
+
+\subsection{Contratto concreto del renderer}
+Nella formulazione esistente, $I(x,y)$ è RGB, lo sfondo è bianco e Z maggiore significa più vicino. Disegna quindi dal fondo verso l'osservatore, per Z crescente. Sono convenzioni locali corrette se applicate sempre; non sono convenzioni universali imposte dalle slide.
+\[
+(x+\tfrac12-x_i)^2+(y+\tfrac12-y_i)^2\leq r_i^2,
+\qquad C_{\rm nuovo}=\alpha_i\,c_i+(1-\alpha_i)C_{\rm precedente},
+\]
+con $c_i=(R_i,G_i,B_i)$ e $\alpha_i\in[0,1]$. Il pixel precedente e $c_i$ sono entrambi vettori \textbf{RGB}: non sommare un RGB a un RGBA. In \path{strutturaProblema.tex}, la definizione matematica di $c_i$ include anche alpha mentre lo pseudocodice lo usa correttamente a tre componenti: risolvi questa incongruenza nella futura specifica/report.
+
+Fissa inoltre: spareggio per Z uguali (per esempio identificativo di input), inclusione della circonferenza, origine degli assi, precisione, conversione finale in pixel interi e gestione di forme fuori immagine. Rifiuta dimensioni o raggi non validi e valori non finiti. Controlla l'overflow di $WH$ prima dell'allocazione. Conserva il confronto in floating point \emph{prima} dell'esportazione: arrotondare a 8 bit può nascondere errori.
+
+\textbf{Complessità da non confondere con velocità:} la baseline a bounding box costa ordinamento $O(N\log N)$ più il numero effettivo di pixel visitati nei rettangoli, al più $O(NWH)$. Un algoritmo che visita ogni coppia pixel--cerchio ha lo stesso limite asintotico ma può fare molto più lavoro. Un miglioramento di un fattore costante può essere decisivo: la sola notazione $O(\cdot)$ non giustifica di ignorarlo.
+\esito{specifica verificabile; due implementazioni non devono poter interpretare diversamente lo stesso input.}
+
+\section{Passo 2 --- Costruire il riferimento e trovare il lavoro utile}
+\subsection{Una baseline onesta}
+\begin{enumerate}
+\item Implementa prima il sequenziale semplice e corretto. Conserva piccoli risultati controllabili a mano e un validatore automatico. Il sequenziale non è \texttt{OpenMP con un thread}: sono riferimenti distinti.
+\item Usa strutture dati sensate, memoria contigua quando utile e una build ottimizzata. Non rallentare artificialmente la baseline per gonfiare lo speedup.
+\item Se cambi anche algoritmo (per esempio aggiungi un indice spaziale), conserva la baseline originale e misura la nuova variante anche a un thread. Separa accelerazione algoritmica, SIMD e thread.
+\item Rendi il risultato osservabile e controllato dopo la misura. Non misurare lavoro che il compilatore può eliminare; non inserire I/O nel kernel per impedirlo.
+\item Prepara dati rappresentativi: piccoli per debuggare, medi e grandi per scalare; anche casi sbilanciati o avversi. Salva dati o seed insieme al generatore e alla sua versione.
+\end{enumerate}
+
+\subsection{Scomporre il programma in fasi}
+Una tabella essenziale basta: per ogni fase scrivi \emph{tempo, dati letti, dati scritti, dipendenze e possibilità di parallelismo}. Esempio renderer: generazione scena $\to$ ordinamento $\to$ rendering $\to$ esportazione. Il kernel si misura separatamente, ma ordinamento e costruzione delle liste dei tile non devono sparire dalla valutazione complessiva.
+
+Misura il sequenziale ottimizzato con timer e sampling (passo 8). Ottimizza prima la fase dominante. Se una frazione $f$ del tempo sequenziale è parallelizzabile, il limite ideale di Amdahl è
+\[
+S(p)\leq \frac{1}{(1-f)+f/p}.
+\]
+È un modello a lavoro fisso che ignora overhead e cambiamenti della memoria; non una previsione garantita. Una funzione che occupa il 5\% del tempo non può da sola risolvere il restante 95\%.
+\esito{baseline corretta, dataset riproducibili e una lista ordinata degli hotspot. \cite{appunti,perf}}
+
+\section{Passo 3 --- Dimostrare cosa può andare in parallelo}
+\subsection{La domanda giusta: chi legge e chi scrive?}
+Per due unità di lavoro $i\neq j$, indica gli insiemi di posizioni lette $R_i$ e scritte $W_i$. Una condizione \emph{sufficiente} per eseguirle liberamente è
+\[
+W_i\cap W_j=\varnothing,\quad W_i\cap R_j=\varnothing,\quad R_i\cap W_j=\varnothing.
+\]
+Le letture possono sovrapporsi. Intersezioni non vuote richiedono analisi: riduzione, precedenza esplicita o una diversa decomposizione. Conta gli indirizzi effettivi, non i nomi delle variabili: due puntatori possono riferirsi allo stesso buffer.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{.24\linewidth}YY@{}}
+\toprule
+Schema & Dipendenza & Come affrontarlo \\
+\midrule
+\texttt{out[i]=f(in[i])} & Nessuna se input/output non si sovrappongono in modo pericoloso & Dividi gli output: map. \\
+\texttt{sum += f(i)} & Tutti aggiornano l'accumulatore & Riduzione se operazione e semantica lo consentono. \\
+\texttt{a[i]=a[i-1]+b[i]} & Risultato precedente necessario: RAW & Non un normale \texttt{parallel for}; valuta scan o riformulazione. \\
+Istogramma & Input distinti possono colpire lo stesso bin: WAW & Istogrammi locali e merge, oppure atomic se conveniente. \\
+Stencil in-place & Una scrittura può alterare letture altrui: RAW/WAR & Due buffer se l'algoritmo richiede lo stato precedente; barriera fra passi. Non cambiare implicitamente Gauss--Seidel in Jacobi. \\
+Ricorsione irregolare & Lavori e precedenze scoperti durante l'esecuzione & Task con dipendenze, durata dei dati e granularità esplicite. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+RAW: una lettura ha bisogno di una scrittura precedente; WAR: una scrittura deve aspettare una lettura; WAW: due scritture richiedono un ordine. Un lock può eliminare la race senza riprodurre l'ordine richiesto dall'algoritmo.
+
+\subsection{Scegliere la decomposizione più semplice}
+\begin{itemize}
+\item \textbf{Dati/output:} porzioni disgiunte di array, righe, pixel o tile; spesso evita del tutto la sincronizzazione nel ciclo caldo.
+\item \textbf{Riduzione:} ogni thread produce un parziale poi si combinano i risultati. Una somma floating point non è matematicamente associativa nella macchina: prevedi il controllo numerico.
+\item \textbf{Task:} adatti a lavoro irregolare o ricorsivo; tanti task abbastanza grandi, non un task per ogni operazione minuscola.
+\item \textbf{Pipeline:} fasi diverse possono sovrapporsi solo se buffer, capacità e precedenze lo permettono. Inserire \texttt{nowait} non crea una pipeline corretta.
+\item \textbf{Parte sequenziale:} se la dipendenza è reale e non vale riformulare, lasciala sequenziale e quantifica il limite. Non tutte le sezioni devono ricevere un pragma.
+\end{itemize}
+
+\subsection{Procedura pratica: partire da un algoritmo che non conosci}
+Non cercare subito ``dove mettere \texttt{parallel for}''. Prendi il codice sequenziale o il suo pseudocodice e svolgi questa analisi su una singola fase dominante.
+\begin{enumerate}
+\item \textbf{Scegli un risultato elementare.} Un pixel, una riga di output, un punto assegnato a un cluster, una distanza, un bin. Chiediti quali input servano per calcolare proprio quel risultato.
+\item \textbf{Espandi due iterazioni.} Scrivi gli indirizzi letti e scritti per due indici distinti, anche non consecutivi. Se compare \texttt{out[index[i]]}, gli indici \texttt{i} diversi non bastano: devi sapere se \texttt{index[i]} può coincidere.
+\item \textbf{Individua lo stato che passa da un'iterazione alla successiva.} Un accumulatore, il colore precedente, una lista modificata, un contatore o un valore appena calcolato. È un risultato necessario o soltanto una variabile riutilizzata per comodità?
+\item \textbf{Classifica il conflitto prima di correggerlo.} Un temporaneo riutilizzato può diventare locale; un aggregato combinabile può diventare una riduzione; un vero predecessore richiede ordine o un altro algoritmo. Non rendere tutto \texttt{private}: perderesti anche risultati che devono essere condivisi.
+\item \textbf{Proponi almeno due unità di lavoro.} Per esempio righe oppure singoli elementi; oggetti oppure pixel; dati di input oppure intervalli di output. Confronta numero di unità, costo per unità, memoria e sincronizzazioni.
+\item \textbf{Scrivi la versione parallela prima in parole.} ``Ogni thread possiede alcune righe; legge tutta la matrice immutabile; scrive soltanto le proprie somme''. Se questa frase non è precisa, i pragma sono prematuri.
+\item \textbf{Aggiungi una sola forma di parallelismo.} Prima thread su unità corrette, poi scheduling, poi SIMD sul ciclo interno adatto. Conserva una variante semplice per isolare gli effetti.
+\item \textbf{Prova e misura.} Verifica prima casi minuscoli e avversi; confronta anche OpenMP a un thread. Una soluzione corretta ma più lenta suggerisce di cambiare granularità o decomposizione, non di togliere sincronizzazioni necessarie.
+\end{enumerate}
+
+\textbf{Tre domande decisive.} Se due unità scrivono lo stesso indirizzo, posso cambiare il proprietario dell'output? Se non posso, posso combinare parziali indipendenti? Se neppure questo è possibile, quale precedenza esatta devo rispettare? Solo dopo queste risposte scegli riduzione, atomic, lock o task.
+
+\subsection{Scegliere il ciclo da distribuire: somme per riga}
+Supponi di dover calcolare una somma per ogni riga di una matrice row-major. L'algoritmo ha due cicli: righe e colonne. Distribuire le righe offre un output distinto per iterazione; nel ciclo interno l'accumulatore è locale alla riga.
+
+\textbf{Contratto dell'esempio:} dimensioni non negative; \texttt{a} contiene tutti gli elementi e \texttt{out} ha un posto per riga; i due buffer non si sovrappongono e il prodotto delle dimensioni è rappresentabile. Le funzioni mostrate sono esempi C++ completi per la fase indicata, non programmi con \texttt{main}.
+\begin{lstlisting}[language=C++]
+#include <cstddef>
+void somme_righe(const double* a, double* out, int righe, int colonne) {
+#pragma omp parallel for default(none) shared(a, out) \
+    firstprivate(righe, colonne) schedule(static)
+    for (int r = 0; r < righe; ++r) {
+        double somma = 0.0; // una variabile per questa riga
+#pragma omp simd reduction(+:somma)
+        for (int c = 0; c < colonne; ++c)
+            somma += a[static_cast<std::size_t>(r) * colonne + c];
+        out[r] = somma; // un solo scrittore per elemento
+    }
+}
+\end{lstlisting}
+\textbf{Perché è corretto:} tutte le letture di \texttt{a} sono immutabili, ogni iterazione scrive soltanto \texttt{out[r]}, e nessun altro thread usa il suo accumulatore. SIMD combina i contributi interni: per dati floating point generali può cambiare l'arrotondamento.
+
+\textbf{Come decidere fra alternative:}
+\begin{itemize}
+\item Molte righe: distribuisci le righe e mantieni accessi contigui nel ciclo interno; evita un nuovo team per ogni riga.
+\item Una sola riga enorme: il parallelismo esterno è quasi nullo; una riduzione fra thread sulle colonne può essere più adatta.
+\item Poche righe enormi: valuta blocchi di colonne con somme parziali per riga e merge, contando memoria e overhead.
+\item \texttt{collapse(2)} non è una scorciatoia per aggiornare \texttt{out[r]} da più colonne: introdurrebbe scrittori concorrenti se non riprogetti l'accumulazione.
+\end{itemize}
+Questa distinzione vale anche per distanze fra vettori: prima distribuisci query o coppie indipendenti, poi valuta SIMD sulle componenti. Più loop annidati non significano che convenga parallelizzarli tutti.
+
+\subsection{Eliminare collisioni senza serializzare ogni elemento: istogramma}
+Nel sequenziale \texttt{hist[x[i]]++} sembra un semplice map sull'input; in realtà molti elementi possono aggiornare lo stesso bin. Un \texttt{critical} per pixel sarebbe corretto ma limiterebbe la concorrenza. La trasformazione utile è \textbf{privatizzare il risultato parziale e combinarlo alla fine}. È il pattern dell'istogramma negli appunti. \cite{appunti}
+
+\textbf{Contratto:} \texttt{n} non negativo, input di \texttt{n} byte con valori 0--255, output di 256 contatori senza alias con l'input; contatori sufficientemente ampi. La funzione ricostruisce l'istogramma da zero.
+\begin{lstlisting}[language=C++]
+void istogramma(const unsigned char* x, int n, unsigned long long* hist) {
+    for (int b = 0; b < 256; ++b) hist[b] = 0;
+#pragma omp parallel default(none) shared(x, hist) firstprivate(n)
+    {
+        unsigned long long locale[256] = {};
+#pragma omp for schedule(static) nowait
+        for (int i = 0; i < n; ++i)
+            ++locale[x[i]];
+#pragma omp critical(histogram_merge)
+        {
+            for (int b = 0; b < 256; ++b)
+                hist[b] += locale[b];
+        }
+    }
+}
+\end{lstlisting}
+\textbf{Perché è corretto:} ogni input è assegnato una volta, i contatori locali non confliggono e il merge è protetto dallo stesso critical. \texttt{nowait} è lecito qui perché un thread legge soltanto il proprio parziale già completato; la fine della regione attende tutti i merge. Non copiare quel \texttt{nowait} in una fase che legge parziali altrui.
+
+\textbf{Costo da controllare:} circa $256p$ contatori privati e $256p$ addizioni nel merge, anziché sincronizzare tutti gli $N$ aggiornamenti. Se i bin diventano milioni, la copia per thread può essere troppo costosa: valuta accumulatori sparsi, partizioni o atomic secondo distribuzione e contesa. Dare a ogni thread alcuni bin ma fargli rileggere tutto l'input aumenta invece il lavoro. Nel report misura il compromesso, non soltanto il numero di pragma.
+
+\subsection{Separare stato vecchio e nuovo: stencil iterativo}
+Se l'algoritmo definisce ogni nuovo valore usando \emph{tutti i valori del passo precedente}, puoi leggere un buffer immutabile e scrivere l'altro. I passi temporali restano ordinati, mentre le celle di un passo sono indipendenti. Non è equivalente a un algoritmo in-place che vuole usare subito valori appena aggiornati.
+
+\textbf{Contratto:} \texttt{n >= 2}, numero di passi non negativo, due buffer distinti di almeno \texttt{n} elementi; estremi fissi. Il puntatore restituito identifica il risultato finale, che può trovarsi in uno qualunque dei due buffer.
+\begin{lstlisting}[language=C++]
+#include <utility>
+double* diffondi(double* corrente, double* prossimo, int n, int passi) {
+    prossimo[0] = corrente[0];
+    prossimo[n - 1] = corrente[n - 1];
+#pragma omp parallel default(none) shared(corrente, prossimo) \
+    firstprivate(n, passi)
+    {
+        for (int t = 0; t < passi; ++t) {
+#pragma omp for schedule(static)
+            for (int i = 1; i < n - 1; ++i)
+                prossimo[i] = (corrente[i - 1] + corrente[i]
+                              + corrente[i + 1]) / 3.0;
+            // Barriera implicita del for: tutte le scritture complete.
+#pragma omp single
+            {
+                std::swap(corrente, prossimo);
+            }
+            // Barriera implicita del single: scambio visibile a tutti.
+        }
+    }
+    return corrente;
+}
+\end{lstlisting}
+\textbf{Perché servono due attese:} prima dello scambio nessuno deve ancora scrivere usando i vecchi puntatori; dopo lo scambio nessuno deve iniziare il passo successivo con puntatori vecchi. Tutti i thread incontrano gli stessi loop e le stesse barriere. I due buffer mantengono gli stessi estremi fissi.
+
+\textbf{Cosa non fare:} parallelizzare anche il tempo con \texttt{collapse}, eliminare la barriera del \texttt{for}, o usare un \texttt{single nowait} senza un'altra garanzia di pubblicazione. La memoria aggiuntiva rimuove conflitti entro un passo, non la dipendenza fra passi. Controlla sempre quale buffer contiene il risultato, specialmente con un numero dispari di passi.
+
+\subsection{Una dipendenza vera può richiedere un altro algoritmo: prefix sum}
+Per calcolare tutti i prefissi, il sequenziale usa
+$y_i=y_{i-1}+x_i$. Rendere privato $y_{i-1}$ non aiuta e una riduzione della sola somma finale non produce tutti i prefissi. Una trasformazione semplice in tre fasi è:
+\begin{enumerate}
+\item dividere l'input in blocchi disgiunti; ogni blocco calcola i propri prefissi locali e il totale del blocco;
+\item calcolare i prefissi dei totali dei blocchi, ottenendo per ciascun blocco la somma di tutti i precedenti;
+\item aggiungere tale offset a ciascun prefisso locale, di nuovo in parallelo.
+\end{enumerate}
+Esempio: $[2,1,3\,|\,4,2]$ produce prefissi locali $[2,3,6\,|\,4,6]$, totali $[6,6]$, offset $[0,6]$ e risultato $[2,3,6,10,12]$. La concatenazione dei due array locali da sola sarebbe sbagliata.
+
+Il codice seguente usa blocchi di 1024 elementi per rendere esplicita la trasformazione, non come scelta universalmente ottima. La fase sugli offset è sequenziale: con moltissimi blocchi diventa un limite e va eventualmente sostituita da uno scan gerarchico. Lavoro complessivo lineare non significa dipendenza critica ottima. \cite{appunti}
+
+\textbf{Contratto:} \texttt{n} non negativo, input unsigned e output distinti, buffer validi; tutte le somme rappresentabili in \texttt{unsigned long long}. Per somme floating point occorre riconsiderare l'ordine numerico.
+\begin{lstlisting}[language=C++]
+#include <algorithm>
+#include <vector>
+void prefissi(const unsigned* x, unsigned long long* out, int n) {
+    const int blocco = 1024;
+    const int blocchi = n / blocco + (n % blocco != 0);
+    std::vector<unsigned long long> totali(blocchi);
+    auto* offset = totali.data();
+#pragma omp parallel for default(none) shared(x, out, offset) \
+    firstprivate(n, blocco, blocchi) schedule(static)
+    for (int b = 0; b < blocchi; ++b) {
+        const int inizio = b * blocco;
+        const int fine = inizio + std::min(blocco, n - inizio);
+        unsigned long long somma = 0;
+        for (int i = inizio; i < fine; ++i) {
+            somma += x[i];
+            out[i] = somma;
+        }
+        offset[b] = somma;
+    }
+    unsigned long long precedente = 0;
+    for (int b = 0; b < blocchi; ++b) {
+        const auto totale = offset[b];
+        offset[b] = precedente;
+        precedente += totale;
+    }
+#pragma omp parallel for default(none) shared(out, offset) \
+    firstprivate(n, blocco, blocchi) schedule(static)
+    for (int b = 0; b < blocchi; ++b) {
+        const int inizio = b * blocco;
+        const int fine = inizio + std::min(blocco, n - inizio);
+        for (int i = inizio; i < fine; ++i)
+            out[i] += offset[b];
+    }
+}
+\end{lstlisting}
+Le due regioni parallele terminano prima che inizi la fase successiva: non si leggono totali incompleti. Il caso vuoto non accede ai buffer; un blocco solo e l'ultimo blocco parziale sono casi da provare esplicitamente. Questo esempio mostra quando serve cambiare la struttura dell'algoritmo, non soltanto decorare il ciclo originale.
+
+\subsection{Quando conservare le dipendenze: livelli, wavefront e task}
+Per una matrice in cui la cella $(i,j)$ legge soltanto risultati già calcolati in $(i-1,j)$ e $(i,j-1)$, le celle con lo stesso $i+j$ sono indipendenti: entrambi i predecessori appartengono al livello precedente. Puoi elaborare una diagonale alla volta, in parallelo al suo interno, e sincronizzare prima della successiva. Prima inizializza i bordi.
+
+Questo è uno \emph{schema wavefront}, non un permesso generale a usare \texttt{collapse(2)}. Se compare una lettura di $(i,j-1)$, un normale parallelismo su tutta la riga violerebbe la precedenza. Se il costo delle celle è piccolo, raggruppale in tile e applica le dipendenze ai tile: riduci il costo di gestione senza perdere l'ordine.
+
+Considera task quando la struttura del lavoro è irregolare o ricorsiva e non si presta a un semplice ciclo distribuito: identifica un task per blocco di lavoro, genera produttori prima dei consumatori con dipendenze coerenti tra task fratelli, conserva vivi buffer e identificatori e attendi il completamento prima di leggere o liberare il risultato. \texttt{depend} ordina i task dichiarati: non analizza automaticamente cosa fanno le loro funzioni. Per divide-and-conquer, i sottoproblemi devono scrivere regioni disgiunte e la combinazione deve attendere i figli; sotto una soglia esegui sequenzialmente.
+
+Per grafi o liste con inserimenti concorrenti, separa scoperta del lavoro, marcatura e costruzione dell'output: non trasformare una frontiera condivisa in una serie di \texttt{push\_back} non protetti. Anche l'ordine per livelli può fare parte della semantica, per esempio nelle distanze di una BFS.
+
+\subsection{Capire se la strategia avrà abbastanza parallelismo}
+Conta le unità pronte \emph{contemporaneamente}, non solo quelle totali. Mille passi con una sola operazione dipendente per passo non offrono mille lavori indipendenti. Con lavoro totale $W$ e durata della catena di dipendenze più lunga $L$, espressi nello stesso modello di costo, il tempo ideale non può essere inferiore a $\max(W/p,L)$: $W/L$ esprime il parallelismo medio disponibile, non lo speedup garantito sulla macchina.
+
+Poi valuta il costo aggiunto: team, task, barriere, merge, memoria privata, letture ripetute e costruzione di indici. Se hai meno unità dei thread, considera una scomposizione più fine; se sono minuscole, raggruppale. Se il problema è la banda di memoria, più thread non eliminano il traffico. La prima variante dovrebbe massimizzare la semplicità della prova di correttezza; la seconda deve risolvere un limite \emph{osservato} della prima.
+
+\textbf{Scheda da compilare per ogni algoritmo.} Scrivi queste sei frasi prima del codice: ``La fase dominante è \ldots; un'unità di lavoro calcola \ldots; legge \ldots; è l'unico scrittore di \ldots oppure combina tramite \ldots; deve attendere \ldots; la confronto con \ldots usando i casi limite \ldots''. Se non sai completarne una, torna all'analisi degli accessi o alla specifica.
+\esito{per ogni output un proprietario o un protocollo di sincronizzazione, e per ogni fase una precedenza spiegabile. \cite{appunti,omp}}
+
+\section{Passo 4 --- Scegliere una strategia corretta per il renderer}
+\subsection{Perché parallelizzare i cerchi è insidioso}
+Due cerchi possono scrivere lo stesso pixel; inoltre il blending trasparente non è commutativo. Con sfondo bianco, rosso e blu entrambi con $\alpha=1/2$, rosso poi blu produce $(0.5,0.25,0.75)$, l'ordine inverso $(0.75,0.25,0.5)$. Un \texttt{critical} o un atomic non decide chi venga prima. \textbf{Race freedom e correttezza dell'ordine sono due prove diverse.}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{.21\linewidth}YY@{}}
+\toprule
+Strategia & Perché può essere corretta & Prezzo e verifica \\
+\midrule
+Cerchi in ordine; pixel del cerchio in parallelo & I cerchi restano sequenziali e i pixel del singolo cerchio sono disgiunti & Barriera fra cerchi, team riutilizzabile; molte forme piccole possono dare poco lavoro per fase. \\
+Pixel in parallelo; cerchi in ordine per pixel & Ogni pixel ha un unico scrittore; input cerchi solo letti & La versione ingenua visita tutti gli $N$ cerchi per ogni pixel; confronta il lavoro con le bounding box della baseline. \\
+Tile in parallelo; cerchi pertinenti in ordine & Ogni tile possiede una regione disgiunta; la lista locale preserva l'ordine globale & Costruire liste costa tempo e memoria. Verifica inserimenti, bordi e assenza di duplicati; misura anche la preparazione. \\
+Cerchi indipendenti in parallelo & Sicuri solo se non confliggono oppure un protocollo dimostra le precedenze & Un lock per pixel da solo non basta; soluzione più complessa, non scelta predefinita. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Percorso consigliato:} conserva la baseline a bounding box; prova una variante semplice che mantenga l'ordine; valuta pixel o tile misurando sia prestazioni sia lavoro eseguito. Una variante pixel lenta è comunque informativa: non nasconderla dal report, spiega perché è lenta.
+
+\subsection{Invarianti da dimostrare per i tile}
+\begin{enumerate}
+\item L'unione dei tile copre l'immagine una sola volta; gli ultimi tile sono ritagliati con \texttt{min}, anche se $W,H$ non sono multipli del lato.
+\item Ogni cerchio che copre un pixel compare nella lista del suo tile; eventuali falsi positivi sono eliminati dal test sul centro del pixel. Non perdere cerchi ai bordi.
+\item La lista di ogni tile rispetta lo stesso ordinamento $(z,\mathrm{id})$ della baseline. Un inserimento concorrente seguito da lettura non garantisce tale ordine.
+\item Ogni pixel applica gli stessi contributi, nello stesso ordine, sullo stesso sfondo. Le liste sono pronte prima del rendering e non mutate durante la lettura.
+\end{enumerate}
+
+Per SIMD, è naturale cercare pixel contigui indipendenti. \emph{Non} dichiarare indipendenti i contributi dei cerchi allo stesso pixel: il colore è una ricorrenza ordinata. SoA può aiutare le letture di coordinate, raggi e colori, ma va misurata. Un algoritmo diverso per comporre contributi deve avere una dimostrazione separata di equivalenza e stabilità numerica.
+
+\subsection{Derivare la variante pixel, invece di sceglierla a intuito}
+Parti dal sequenziale: il ciclo esterno sceglie un cerchio, quello interno visita pixel e modifica l'immagine. Chiediti cosa impedisca di invertire i due cicli. Per un \emph{singolo pixel} serve conservare l'ordine dei cerchi; fra \emph{pixel distinti} non serve alcun ordine, perché i loro colori non si influenzano.
+
+La trasformazione logica è quindi: ordina i cerchi una sola volta; distribuisci i pixel; per ogni pixel crea un colore locale inizializzato allo sfondo, visita i cerchi in ordine Z, applica soltanto i contributi che lo coprono, poi salva il colore finale. Non occorre un lock nel blending: hai cambiato l'ownership, non eliminato una dipendenza necessaria.
+
+\textbf{Cosa hai dimostrato e cosa no.} Per ogni pixel la sequenza di contributi è uguale alla baseline, quindi il riordino fra pixel è lecito; non hai dimostrato che sia più veloce. La baseline con bounding box evita molti test, mentre la scansione pixel ingenua esegue $WHN$ test. Misura anche questa differenza di lavoro, per esempio contando i test in una run diagnostica separata dai timing.
+
+Se quei test dominano, introduci tile e liste di cerchi candidati come ottimizzazione successiva: costruisci prima liste corrette e ordinate, poi distribuisci i tile lasciando invariato il calcolo locale. Prima implementazione delle liste anche sequenziale, facile da verificare; parallelizza la costruzione soltanto se il profilo mostra che limita il totale. Il criterio è riutilizzabile: \textbf{prima elimina conflitti dando un proprietario a ciascun output; poi evita il lavoro inutile senza violare le precedenze locali}.
+\esito{una strategia motivata, una prova di ordine Z e un confronto onesto fra lavoro della baseline e lavoro delle varianti.}
+
+\clearpage
+\section{Passo 5 --- Tradurre il progetto in OpenMP senza race}
+\subsection{Direttive: usarne poche, con un motivo}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{.26\linewidth}Y@{}}
+\toprule
+Costrutto & Uso e limite essenziale \\
+\midrule
+\texttt{parallel for} & Crea un team e distribuisce un ciclo indipendente. \texttt{parallel} da solo fa eseguire il blocco a tutti: non divide automaticamente il lavoro. \\
+\texttt{parallel} + \texttt{for} & Riutilizza lo stesso team per più fasi, evitando ripetute entrate/uscite. Tutti i thread devono incontrare i worksharing nell'ordine corretto. \\
+\texttt{reduction(+:sum)} & Copie locali e combinazione finale; inizializza l'accumulatore originale. Non è adatta a operazioni di ordine arbitrario, come blending trasparente ordinato. \\
+\texttt{atomic} & Un aggiornamento ammesso dalla direttiva su una locazione. Non protegge automaticamente un'intera struttura o una sequenza di istruzioni. \\
+\texttt{critical(nome)} & Un solo thread alla volta per la stessa regione nominata; protegge invarianti su più dati ma può serializzare. Non garantisce l'ordine delle iterazioni. \\
+\texttt{barrier} / \texttt{nowait} & La prima completa una fase del team; il secondo rimuove una barriera implicita dove consentito. Nessun thread deve saltare una barriera richiesta. \\
+\texttt{single} / \texttt{masked} & Un thread esegue il blocco; \texttt{single} ha barriera salvo \texttt{nowait}, \texttt{masked} non ne ha una implicita. Controlla supporto e necessità dei consumatori. \\
+\texttt{collapse(k)} & Distribuisce un nido di loop idoneo come spazio unico. Non rimuove dipendenze; attenzione a località e overflow del numero di iterazioni. \\
+\texttt{task}, \texttt{taskgroup}, \texttt{depend} & Task per lavoro irregolare; gruppo per completare anche i discendenti. Le dipendenze vanno dichiarate correttamente e operano nel contesto previsto, non sono scoperte dal runtime. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\texttt{taskwait} attende normalmente i figli generati dal task corrente, non è una barriera globale del team. Genera i task una sola volta, tipicamente dentro \texttt{single}; conserva vivi i dati fino al completamento e introduci una soglia per evitare task minuscoli. \cite{omp,appunti}
+
+\subsection{Scoping: una decisione per ogni variabile}
+Parti da \texttt{default(none)} sulle regioni parallele e dichiara il ruolo dei dati. Non è una prova automatica: non vede ogni alias o stato nascosto nelle funzioni chiamate.
+\begin{itemize}
+\item \texttt{shared}: stessa variabile per tutti; input immutabili vanno bene, scritture richiedono ownership o sincronizzazione.
+\item \texttt{private}: nuova copia, \emph{non inizializzata} per gli scalari; \texttt{firstprivate}: copia inizializzata dal valore esterno. Una copia di un puntatore non copia il buffer; un riferimento non crea dati indipendenti.
+\item Variabili automatiche dichiarate nel corpo sono normalmente private; \texttt{static}, globali e heap possono essere condivisi. Non tutti gli indici di cicli annidati sono automaticamente privati: dichiara gli indici locali nel ciclo.
+\item \texttt{lastprivate} copia il valore dell'iterazione logicamente ultima, non quello dell'ultimo thread che termina. Per aggregare usa una riduzione, non \texttt{lastprivate}.
+\end{itemize}
+
+\subsection{Le trappole C++ più comuni}
+\begin{itemize}
+\item Prealloca le strutture. Scrivere elementi distinti di un \texttt{vector} normale è diverso da fare \texttt{push\_back}, \texttt{resize} o inserimenti concorrenti in una mappa condivisa. \texttt{vector<bool>} impacchetta bit: elementi diversi possono condividere la stessa parola.
+\item Controlla thread safety delle librerie, generatori casuali, cache statiche e logger. Per riproducibilità indipendente dallo scheduling, genera i dati prima o deriva i valori dall'indice con un metodo deterministico; un generatore per thread non garantisce gli stessi dati se cambi $p$.
+\item Non mescolare accessi non protetti, atomic e critical aspettandoti un unico lock implicito. Tutti gli accessi confliggenti devono rispettare lo stesso protocollo. \texttt{volatile} e \texttt{flush} da soli non risolvono una data race.
+\item Non lanciare eccezioni fuori da regioni OpenMP/SIMD e non uscire arbitrariamente da un ciclo distribuito. Valida input e alloca prima; progetta eventuali errori interni e terminazione senza far saltare sincronizzazioni.
+\item Evita parallelismo annidato e oversubscription involontari: anche una libreria numerica può creare thread. Registra il numero \emph{effettivo}, non solo quello richiesto da ambiente.
+\end{itemize}
+\esito{ogni variabile ha un ruolo, ogni scrittura un proprietario/protocollo e ogni barriera una ragione.}
+
+\section{Passo 6 --- Lavorare bene su memoria, scheduling e SIMD}
+\subsection{Scheduling: bilanciamento contro overhead}
+\begin{itemize}
+\item \texttt{static}: primo riferimento per costi uniformi e buona località; senza chunk distribuisce blocchi, con chunk distribuisce blocchi ciclicamente.
+\item \texttt{dynamic,k}: assegna blocchi quando i thread si liberano; utile per carico irregolare ma costa coordinamento e può peggiorare la località.
+\item \texttt{guided,k}: blocchi progressivamente più piccoli, con limite minimo; compromesso da misurare, non vincitore garantito.
+\item \texttt{schedule(runtime)}: sceglie mediante \texttt{OMP\_SCHEDULE}, utile negli esperimenti. Se il codice specifica \texttt{schedule(static)}, cambiare l'ambiente non lo trasforma in dynamic.
+\end{itemize}
+Il chunk conta \emph{iterazioni del loop distribuito}: se distribuisci tile, 16 significa 16 tile, non 16 pixel. Un chunk minuscolo aumenta overhead e possibile false sharing; uno enorme può lasciare thread inattivi. Nessuno scheduling rende sicure dipendenze illegali.
+
+\subsection{Località prima del padding}
+\begin{enumerate}
+\item Nel layout row-major visita colonne contigue nel ciclo interno. Evita allocazioni, lookup e conversioni ripetute nel ciclo caldo; precomputa quantità invarianti come $r^2$.
+\item Confronta AoS e SoA secondo i campi realmente letti. SoA spesso favorisce SIMD, AoS può favorire l'uso congiunto di tutti i campi; non c'è una legge universale.
+\item Riduci il traffico: riuso in cache, tile di dimensione adatta, accumulo locale e una scrittura finale. Controlla memoria ausiliaria e costo del merge.
+\item False sharing: thread aggiornano dati diversi sulla stessa cache line. Non è una race, quindi TSan non lo segnala. Prima usa locali/riduzioni o blocchi contigui; poi valuta allineamento/padding. Non codificare 64 byte come verità universale (Apple M-series usa linee da 128 byte).
+\item NUMA: la collocazione delle pagine dipende dal first touch e dal sistema. Inizializzazione parallela coerente con il calcolo e affinity possono aiutare; \texttt{vector(n)} può aver già azzerato i dati serialmente. Non complicare il codice per NUMA su una macchina a un solo nodo senza evidenze.
+\end{enumerate}
+
+\subsection{SIMD è un contratto, non una magia}
+\texttt{omp simd} permette iterazioni concorrenti fra lane SIMD nello stesso thread; \texttt{parallel for simd} aggiunge distribuzione fra thread. Prima verifica dipendenze, alias, accessi fuori intervallo e funzioni chiamate. Usa \texttt{reduction} anche per accumulatori SIMD; \texttt{aligned}, \texttt{restrict} e altre promesse sono lecite solo quando vere. \cite{simd,reduction}
+
+Rendi opzionali le direttive SIMD con una macro/opzione di build. Per il confronto \emph{senza vettorizzazione} disabilita anche auto-vettorizzazione e SLP: togliere solo \texttt{omp simd} non basta; disabilitare solo auto-vettorizzazione non neutralizza necessariamente una direttiva SIMD esplicita o intrinsics. Nel laboratorio l'opzione \texttt{ENABLE\_SIMD=OFF} esclude i pragma SIMD e aggiunge i flag appropriati a GCC/Clang.
+
+Non usare \texttt{-ffast-math}/\texttt{-Ofast} come scorciatoia standard: possono cambiare semantica numerica. Una tolleranza giustificata per arrotondamenti non autorizza ordine di blending sbagliato, contributi mancanti o data race. Se serve identità bitwise, considera anche FMA e contrazione delle espressioni e verifica compilatori/flag coerenti.
+\esito{una modifica alla volta, ipotesi esplicita, confronto di correttezza e una misura che giustifichi tenerla. \cite{gccopt,appunti}}
+
+\section{Passo 7 --- Compilare ed eseguire in modo controllato}
+\subsection{Convenzioni dei comandi e inventario della macchina}
+Tutti i comandi seguenti partono dalla cartella \path{progettoOpenMP/}, in una shell Bash Linux/WSL~2. I file \path{guida_esempi/} sono forniti con il manuale e funzionano autonomamente. \textbf{Adatta il target al renderer quando lo avrai implementato}: oggi non esiste un comando del renderer da dare per già disponibile.
+\begin{lstlisting}[language={}]
+mkdir -p results
+uname -a
+g++ --version
+cmake --version
+lscpu
+lscpu -e=CPU,CORE,SOCKET,NODE
+free -h
+git rev-parse HEAD
+\end{lstlisting}
+Conserva l'output insieme ai risultati (per esempio in un file \path{results/ambiente.txt}). Registra modello CPU, core fisici, thread logici, cache, RAM, NUMA, OS/kernel, compilatore, runtime OpenMP e flag completi. In container o VM registra anche limiti di CPU/RAM e CPU effettivamente assegnate. Le dimensioni aggregate delle cache non sono necessariamente quelle per core.
+
+\subsection{Una build per ogni scopo}
+Il laboratorio usa CMake \texttt{FindOpenMP} e il target \texttt{OpenMP::OpenMP\_CXX}: propaga i requisiti di compilazione e link, senza percorsi cablati. \cite{cmake}
+\begin{lstlisting}[language={}]
+# Tempi: build ottimizzata, con simboli, senza sanitizer.
+cmake -S guida_esempi -B build-release -DCMAKE_CXX_COMPILER=g++ \
+      -DCMAKE_BUILD_TYPE=Release -DENABLE_SIMD=ON
+cmake --build build-release -j
+# Ispezionare anche il comando effettivo:
+cmake --build build-release --clean-first --verbose
+
+# Debug: breakpoints e ispezione, NON confronto prestazionale.
+cmake -S guida_esempi -B build-debug -DCMAKE_CXX_COMPILER=g++ \
+      -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug -j
+
+# Confronto scalare: stessi algoritmi, SIMD esplicita e automatica off.
+cmake -S guida_esempi -B build-scalar -DCMAKE_CXX_COMPILER=g++ \
+      -DCMAKE_BUILD_TYPE=Release -DENABLE_SIMD=OFF
+cmake --build build-scalar -j
+\end{lstlisting}
+\path{guida_esempi/CMakeLists.txt} è un esempio completo da riusare nei suoi principi, non da copiare sopra un progetto esistente. Imposta i flag sul target. Cambiando compilatore usa una nuova directory: non riutilizzare una cache CMake configurata con un'altra toolchain. In generatori multi-config scegli esplicitamente \texttt{--config Release} anche per build/eseguibile.
+
+\textbf{Compilazione diretta equivalente per una prova veloce:}
+\begin{lstlisting}[language={}]
+mkdir -p build-direct
+g++ -std=c++17 -O3 -g -Wall -Wextra -Wpedantic \
+    -fno-omit-frame-pointer -fopenmp -DENABLE_SIMD=1 \
+    guida_esempi/omp_demo.cpp -o build-direct/omp_demo
+\end{lstlisting}
+\texttt{-fopenmp} deve arrivare anche al link. \texttt{-g} non implica \texttt{-O0}: simboli e ottimizzazione possono coesistere. \texttt{-march=native} è una prova opzionale per quella CPU, da applicare equamente alle baseline e documentare; il binario potrebbe non funzionare su un'altra macchina.
+
+\subsection{Eseguire: prima semplice, poi controllato}
+\begin{lstlisting}[language={}]
+./build-release/omp_demo seq 1000000 10
+OMP_NUM_THREADS=4 OMP_DYNAMIC=false OMP_SCHEDULE=static \
+    ./build-release/omp_demo omp 1000000 10
+# Controllo dell'ambiente e dell'affinity: tenere fuori dai run misurati.
+OMP_DISPLAY_ENV=VERBOSE OMP_DISPLAY_AFFINITY=true \
+    OMP_NUM_THREADS=4 OMP_DYNAMIC=false OMP_PLACES=cores OMP_PROC_BIND=close \
+    ./build-release/omp_demo omp 10000 1
+\end{lstlisting}
+\textbf{Numero di thread.} Con \path{OMP_DYNAMIC=false} il runtime non adatta dinamicamente la dimensione del team. Questo non riguarda lo scheduling delle iterazioni: \texttt{schedule(dynamic)} resta utilizzabile.
+
+\textbf{Affinity.} \path{OMP_PLACES=cores} definisce i luoghi e \path{OMP_PROC_BIND=close} concentra i thread; prova \texttt{spread} come variante se utile, senza presumere che vinca. Per studiare SMT esplicita anche la disposizione sui thread logici e verifica l'affinity reale; non dedurla dal solo $p$.
+
+Nel programma reale leggi \texttt{omp\_get\_num\_threads()} \emph{dentro} una regione parallela e registra il team effettivo. \texttt{omp\_get\_max\_threads()} è una richiesta/limite di riferimento, non una misura dei thread che hanno svolto quel lavoro.
+
+\subsection{macOS e Windows: cosa cambia}
+Su macOS installa il runtime separato, per esempio \texttt{brew install libomp}; Apple Clang non si usa come GCC Linux. Prova prima CMake con quella toolchain. Se il rilevamento non riesce, il comando diretto per il laboratorio è:
+\begin{lstlisting}[language={}]
+clang++ -std=c++17 -O3 -g -DENABLE_SIMD=1 -Xpreprocessor -fopenmp \
+    -I"$(brew --prefix libomp)/include" guida_esempi/omp_demo.cpp \
+    -L"$(brew --prefix libomp)/lib" -lomp -o omp_demo
+\end{lstlisting}
+Verifica sempre versione e supporto effettivi. Per il flusso completo TSan+Archer usa Linux con LLVM \texttt{libomp}; il \texttt{libomp} Homebrew descritto nelle slide non include Archer. Su Windows, WSL~2 permette i comandi Linux; il supporto nativo MSVC è diverso (niente TSan), non tradurre semplicemente i flag. I contatori hardware possono mancare nelle VM/WSL.
+\esito{build riproducibili separate, comandi effettivi salvati e numero di thread verificato.}
+
+\section{Passo 8 --- Provare la correttezza, poi diagnosticare}
+\subsection{Piano minimo di validazione}
+\begin{enumerate}
+\item \textbf{Oracolo:} controlla il sequenziale con casi a mano o un riferimento indipendente affidabile. Condividere un bug fra sequenziale e parallelo non lo rende corretto.
+\item \textbf{Confronto completo:} stessi input, stato iniziale e regole; confronta tutti gli elementi, non solo la somma o un'immagine guardata a occhio. Un checksum è utile per integrità/riproducibilità, non sostituisce il confronto.
+\item \textbf{Casi limite:} dati vuoti se ammessi, un elemento, dimensioni piccole/non multiple dei chunk e dei tile, meno lavori che thread, carico sbilanciato e input non valido gestito esplicitamente.
+\item \textbf{Matrice di esecuzione:} uno e più thread, scheduling diversi e ripetizioni. Errori di race spesso sono intermittenti. Rivalida ogni variante, layout e opzione SIMD.
+\item \textbf{Floating point:} per ogni valore finito controlla
+\[
+|a-b|\leq\varepsilon_{\rm abs}+\varepsilon_{\rm rel}\max(|a|,|b|).
+\]
+Scegli soglie in base a precisione, algoritmo e applicazione; riporta errore massimo, numero di violazioni e gestione esplicita di NaN/inf. Non allargare la soglia per far passare un algoritmo sbagliato.
+\end{enumerate}
+Per il renderer: scena vuota, un cerchio, forme disgiunte e sovrapposte, Z uguali, $\alpha=0$ e $1$, forme fuori immagine o tangenti al bordo, raggi piccoli/grandi, dimensioni non multiple dei tile. Aggiungi il caso rosso/blu del passo 4: cattura errori di ordine che un sanitizer non trova. Controlla anche i buffer prima della quantizzazione e il formato esportato.
+
+\subsection{ASan e UBSan: errori di memoria e comportamento indefinito}
+\begin{lstlisting}[language={}]
+cmake -S guida_esempi -B build-asan -DCMAKE_CXX_COMPILER=g++ \
+      -DCMAKE_BUILD_TYPE=Debug -DSANITIZE=address,undefined
+cmake --build build-asan -j
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
+    OMP_NUM_THREADS=4 ./build-asan/omp_demo omp 10003 5
+\end{lstlisting}
+ASan rileva molti accessi fuori limite e use-after-free; UBSan molti usi indefiniti, non ogni bug. UBSan di default può continuare e uscire con codice zero: \texttt{halt\_on\_error=1} rende il fallimento visibile. Leak checking e codici di uscita variano fra piattaforme (nelle slide Linux: TSan 66, ASan/LSan 1, UBSan 0 se non configurato per fermarsi). Non combinare TSan con ASan/LSan/MSan.
+
+\subsection{TSan + Archer: il percorso adatto a OpenMP}
+Usa Clang, LLVM \texttt{libomp} con supporto OMPT e Archer, non GCC/\texttt{libgomp} con l'aspettativa di avere Archer. TSan da solo può non riconoscere sincronizzazioni OpenMP e dare falsi positivi. Il compilatore \texttt{clang++} installato non implica che siano installati anche header, runtime e Archer. \cite{tsan,archer}
+\begin{lstlisting}[language={}]
+cmake -S guida_esempi -B build-tsan -DCMAKE_CXX_COMPILER=clang++ \
+      -DCMAKE_BUILD_TYPE=Debug -DSANITIZE=thread
+cmake --build build-tsan -j
+OMP_NUM_THREADS=4 OMP_DYNAMIC=false \
+    TSAN_OPTIONS="ignore_noninstrumented_modules=1 halt_on_error=1" \
+    ARCHER_OPTIONS=verbose=1 ./build-tsan/omp_demo omp 10003 5
+\end{lstlisting}
+Controlla il messaggio di avvio che conferma Archer. Alcune distribuzioni LLVM lo caricano automaticamente; se non accade e il file è installato, indica il \emph{percorso reale} mediante \texttt{OMP\_TOOL\_LIBRARIES}. Per esempio Ubuntu con LLVM~18 può usare \path{/usr/lib/llvm-18/lib/libarcher.so}: non presumere che quel percorso valga per LLVM~21 o per altri sistemi. Se manca il runtime, installa i pacchetti di sviluppo OpenMP/Archer della toolchain prescelta o usa una macchina del laboratorio compatibile.
+
+Leggi entrambe le stack dei due accessi confliggenti, la variabile/blocco coinvolto e la creazione dei thread. Correggi la causa; non aggiungere suppressions per ottenere artificiosamente un log pulito. L'opzione raccomandata da Archer per moduli non strumentati \emph{non li rende controllati}. Esegui i casi limite con almeno due thread e più schedule prima di raccogliere tempi; le slide sanitizer richiedono un passaggio TSan prima dei timing.
+
+\attenzione{Un run pulito controlla soltanto il codice eseguito e una storia limitata: non è una prova formale. Un errore di avvio del sanitizer è un controllo \emph{non eseguito}, non un programma verificato. Per vecchi errori di mapping non applicare automaticamente \texttt{setarch -R} o modifiche globali a \texttt{sysctl}: dipende dal runtime, e Clang corrente documenta anche problemi causati da ASLR disabilitato. Diagnostica versione ed errore.}
+
+\subsection{Se il programma sbaglia o si blocca}
+Riduci a una scena piccola riproducibile; parti da un thread, poi due; usa debug e controlla indici, ownership, durata dei buffer, barriere e ordine. Per un blocco verifica che tutti incontrino le stesse sincronizzazioni, che non ci siano lock acquisiti in ordine inverso e che nessuno aspetti lavoro mai prodotto.
+\begin{lstlisting}[language={}]
+gdb --args ./build-debug/omp_demo omp 10003 5
+# Nel debugger:
+# break kernel
+# run
+# thread apply all bt
+\end{lstlisting}
+Non usare debugger e sanitizer come ambiente dei benchmark. Conserva log, comando e input dei controlli, compresi quelli falliti e poi risolti.
+\esito{test positivi e negativi pertinenti, confronto completo e controlli dinamici realmente eseguiti; limiti documentati.}
+
+\section{Passo 9 --- Usare gli strumenti per spiegare il tempo}
+\subsection{Quale strumento risponde a quale domanda?}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{.26\linewidth}YY@{}}
+\toprule
+Domanda & Strumento iniziale & Limite da ricordare \\
+\midrule
+Quanto dura il kernel? & \texttt{omp\_get\_wtime} o C++ \texttt{steady\_clock} & Stesso thread per inizio/fine, fuori dal lavoro asincrono non completato. \\
+Dove spendo CPU? & \texttt{perf}, gperftools, Instruments/samply & Sampling statistico; attese dormienti possono essere invisibili. \\
+Quante istruzioni/cache miss nel modello? & Callgrind/Cachegrind & Non misura il tempo reale; non dimostra speedup o false sharing. \\
+Cosa fa l'hardware? & \texttt{perf stat}, LIKWID, VTune/uProf & Eventi e PMU dipendono da CPU, kernel e permessi. \\
+Dove aspettano i thread OpenMP? & Profilo per thread, strumenti OMPT & Quote nel runtime possono essere spin; poco CPU time non esclude sonno/attese. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Le slide project 41 citano \texttt{high\_resolution\_clock}; le slide profiling chiariscono il rischio: può essere un alias non monotono. Qui si sceglie \texttt{steady\_clock} oppure \texttt{omp\_get\_wtime}. \texttt{clock()} somma CPU time dei thread e \emph{non} serve per lo speedup wall-clock. \cite{appunti}
+
+\subsection{Linux: iniziare da perf}
+Usa la build ottimizzata con simboli e frame pointer; profila la modalità \texttt{seq} e quella \texttt{omp}. Per analisi pulita, dedica run al profiling senza mischiarli ai campioni dei tempi.
+\begin{lstlisting}[language={}]
+/usr/bin/time -v ./build-release/omp_demo seq 10000000 10
+OMP_NUM_THREADS=4 OMP_SCHEDULE=static perf stat \
+    -e task-clock,cycles,instructions,cache-references,cache-misses \
+    ./build-release/omp_demo omp 10000000 10
+OMP_NUM_THREADS=4 OMP_SCHEDULE=static perf record -g \
+    -o results/perf.data ./build-release/omp_demo omp 10000000 10
+perf report -i results/perf.data --stdio --no-children --sort sym
+perf report -i results/perf.data --stdio --no-children --sort pid,sym
+# Se non puoi conservare frame pointer: alternativa piu' ingombrante.
+OMP_NUM_THREADS=4 perf record --call-graph dwarf -o results/perf-dwarf.data \
+    ./build-release/omp_demo omp 10000000 10
+\end{lstlisting}
+Qui \texttt{time} e \texttt{perf} vedono l'intero processo del demo, inclusi inizializzazione, warm-up e verifica; la colonna CSV \texttt{seconds} contiene invece solo il kernel. Per un profilo \emph{esclusivo} del kernel usa un programma di profiling con kernel dominante o strumenti di delimitazione delle regioni, dichiarando il perimetro.
+
+\texttt{self/flat} è il costo nella funzione, \texttt{inclusive/cum} include i chiamati: non sommarli come costi indipendenti. I nomi \texttt{f.\_omp\_fn.0} (GCC) o \texttt{.omp\_outlined} (Clang) corrispondono a regioni parallele. Guarda i singoli thread e la quota in \texttt{libgomp/libomp}. Un flame graph mostra ampiezza proporzionale ai campioni, altezza come profondità dello stack, non un asse temporale. Hotspot è una GUI utile per \path{perf.data}. \cite{perf}
+
+Se gli eventi non sono supportati, prova soltanto \texttt{task-clock} per capire cosa è disponibile; se l'accesso è negato, consulta l'amministratore e la politica della macchina. Anche gli eventi software possono essere vietati. Non modificare permessi globali e non usare root come ricetta standard. \texttt{perf c2c} aiuta sullo sharing solo su hardware/eventi supportati; IPC basso \emph{non dimostra da solo} che il limite sia la memoria.
+
+\subsection{Alternative e uso mirato degli strumenti delle slide}
+\textbf{gperftools su Linux:} serve \texttt{libprofiler} e un \texttt{pprof} compatibile (il tool Go corrente o il vecchio \texttt{google-pprof} Ubuntu). Percorso della libreria da adattare all'installazione.
+\begin{lstlisting}[language={}]
+LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libprofiler.so.0 \
+    CPUPROFILE=results/cpu.prof OMP_NUM_THREADS=4 \
+    ./build-release/omp_demo omp 10000000 10
+pprof -text ./build-release/omp_demo results/cpu.prof
+pprof -list=kernel ./build-release/omp_demo results/cpu.prof
+pprof -http=:8080 ./build-release/omp_demo results/cpu.prof
+\end{lstlisting}
+Frequenza: \path{CPUPROFILE_FREQUENCY}; il default è 100 Hz. Il profilo CPU non include il sonno; \path{CPUPROFILE_REALTIME=1} cambia la base temporale. Nel vecchio tool Perl le opzioni hanno spesso doppio trattino; non confondere campioni con millisecondi.
+
+\textbf{Callgrind:} usa input piccoli perché può essere enormemente più lento. Il pattern \texttt{\%p} evita collisioni fra file dei processi.
+\begin{lstlisting}[language={}]
+OMP_NUM_THREADS=2 valgrind --tool=callgrind --cache-sim=yes \
+    --separate-threads=yes --callgrind-out-file='results/callgrind.%p' \
+    ./build-release/omp_demo omp 10003 5
+# Sostituire FILE con uno dei file effettivamente prodotti:
+# callgrind_annotate --show=Ir,DLmr,DLmw FILE
+# kcachegrind FILE
+\end{lstlisting}
+\texttt{Ir} conta istruzioni, non esecuzioni della riga sorgente; \texttt{DLmr/DLmw} sono miss LL nel modello. Valgrind esegue un thread alla volta e il modello non riproduce il vero traffico fra core: non ricavarne prestazioni parallele reali. \cite{callgrind}
+
+\textbf{Apple Silicon:} Instruments (Time Profiler/CPU Counters) o samply; non \texttt{perf}/Valgrind nativi. \textbf{Intel/AMD:} VTune/uProf per analisi avanzate su sistemi supportati. \textbf{OMPT:} strumenti come Score-P/Scalasca e HPCToolkit possono distinguere lavoro e attesa; richiedono supporto del runtime (nelle slide LLVM \texttt{libomp}). Non servono tutti gli strumenti: scegli quello che verifica l'ipotesi del momento.
+\begin{lstlisting}[language={}]
+# macOS con Xcode, oppure samply installato:
+xcrun xctrace record --template 'Time Profiler' \
+    --output results/hot.trace --launch -- ./omp_demo omp 10000000 10
+samply record ./omp_demo omp 10000000 10
+\end{lstlisting}
+
+\subsection{Controllare la vettorizzazione prodotta}
+\begin{lstlisting}[language={}]
+mkdir -p build-vec results
+g++ -std=c++17 -O3 -g -fopenmp -DENABLE_SIMD=1 \
+    -fopt-info-vec-optimized-missed=results/vec.log \
+    guida_esempi/omp_demo.cpp -o build-vec/omp_demo
+# Clang con runtime OpenMP installato:
+# clang++ -std=c++17 -O3 -g -fopenmp -DENABLE_SIMD=1 \
+#   -Rpass=loop-vectorize -Rpass-missed=loop-vectorize \
+#   -Rpass-analysis=loop-vectorize guida_esempi/omp_demo.cpp -o build-vec/omp_demo
+\end{lstlisting}
+Leggi file e riga del \emph{loop caldo}: messaggi sulla libreria standard o un altro loop non provano che il kernel sia SIMD. Cerca impedimenti concreti (dipendenze, alias, salti, chiamate), correggi solo ciò che è lecito e rimisura. Una direttiva accettata non garantisce istruzioni SIMD efficienti. GCC permette un solo nome di file effettivo nei flag \texttt{-fopt-info}: usa un report combinato come qui. \cite{gccdev}
+\esito{per ogni ottimizzazione sai indicare una causa, lo strumento che la osserva e il risultato che la sostiene.}
+
+\section{Passo 10 --- Fare esperimenti riproducibili e onesti}
+\subsection{Definire esattamente il timer}
+Nel programma reale usa lo stesso thread per le letture del timer e attendi il completamento del lavoro prima della seconda lettura. Una \texttt{parallel for} senza \texttt{nowait} si completa prima di restituire al codice esterno. Task o offload asincroni richiedono l'attesa pertinente.
+\begin{lstlisting}[language=C++]
+const double t0 = omp_get_wtime();
+render_parallel(scene, output); // ritorna soltanto a lavoro completato
+const double seconds = omp_get_wtime() - t0;
+validate(output, reference);    // fuori dal timer
+save_image(output);            // fuori dal timer
+\end{lstlisting}
+Questo è un \emph{contratto temporale da implementare nel renderer}, non codice aggiuntivo già fornito. Prepara input e allocazioni fuori dal kernel quando possibile; se inizializzazione dello sfondo è necessaria a ogni render, dichiara se appartiene al kernel e applica la stessa scelta a tutte le varianti. I/O e validazione restano fuori. Se riusi un buffer, ripristina lo stato iniziale a ogni ripetizione: non comporre la stessa scena su un'immagine già composta.
+
+Mostra almeno due perimetri quando il preprocessing è importante: \textbf{kernel} e \textbf{pipeline computazionale} (preparazione necessaria + kernel, senza I/O); aggiungi end-to-end se utile all'uso reale. Se riusi liste di tile per molti frame, separa costo di costruzione, costo per frame e numero di riusi. Non ammortizzare soltanto i costi della variante preferita.
+
+\subsection{Protocollo concreto}
+\begin{enumerate}
+\item Chiudi carichi estranei, alimenta la macchina in modo stabile e registra politica di frequenza/risparmio, temperatura o throttling se rilevanti. Disabilitare frequency scaling è solo ``se possibile'' nelle slide: non cambiare impostazioni di sistema senza necessità e autorizzazione.
+\item Stesso input, seed, lavoro, precisione, compilatore e flag per i confronti controllati; identifica versione sorgenti e binario. Niente debug, sanitizer, profiler o stampa nel tratto misurato.
+\item Esegui 1--2 warm-up e scartali, poi almeno 5--10 misure per configurazione; in questa guida si usano \textbf{10}. Ripeti anche baseline e uno-thread, non misurarli una sola volta.
+\item Alterna o randomizza con seed l'ordine delle configurazioni per non confondere il vantaggio con riscaldamento, turbo o deriva temporale. Fai anche sessioni indipendenti quando la variabilità è importante.
+\item Salva ogni campione grezzo, non solo il migliore. Riporta media, deviazione standard campionaria, minimo, massimo, mediana e un intervallo di confidenza dichiarandone metodo e numero di campioni.
+\item Il warm-up descrive una condizione calda, non una misura a cache fredda. L'aumento del dataset, il ripristino e la validazione possono cambiare lo stato delle cache: registra cosa avviene fra due campioni. Non eliminare outlier senza criterio dichiarato.
+\end{enumerate}
+La regola dei circa 10 s sequenziali (slide 37) aiuta ad avere campioni stabili, ma non autorizza lavoro fittizio. Per problemi piccoli usa un batch di esecuzioni corrette, ripristinando lo stato, e dichiara se riporti tempo per batch o per istanza. Non sottrarre arbitrariamente overhead per migliorare i numeri.
+
+\subsection{La matrice di esperimenti da pianificare}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}YY@{}}
+\toprule
+Fattore & Piano iniziale & Cosa deve chiarire \\
+\midrule
+Dimensione/carico & Almeno piccoli, medi e grandi; renderer: risoluzione, numero/raggi delle forme, sovrapposizione e distribuzione spaziale & Quanto pesa il lavoro utile e quanto è irregolare? \\
+Thread & 1, 2, 4, 8, 16, 32 limitandosi fino a $2\times$ core fisici disponibili; aggiungi il numero esatto di core se non è potenza di due & Qual è l'ottimo? Che cosa succede con SMT/saturazione? Non inventare run oltre le risorse disponibili. \\
+Schedule/chunk & static, dynamic, guided; default e chunk come 1, 4, 16, 64, calibrati al lavoro & Bilanciamento contro overhead/località; static con chunk non equivale a static senza chunk. \\
+Memoria & row/column-major dove pertinente; AoS/SoA, tile e accessi contigui & Che cosa cambia nel traffico e nella località? \\
+Sincronizzazione & Riduzioni/locali contro atomic/critical \emph{solo se semanticamente equivalenti}; false sharing e granularità lock se presenti & Quanto costa coordinare? Motivare i casi non applicabili, senza introdurre varianti scorrette. \\
+SIMD & Sequenziale e parallelo, ciascuno con/senza vettorizzazione & Quanto guadagnano SIMD e thread separatamente? \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Non serve il prodotto cartesiano di tutto. Fai uno screening, scegli candidate, poi confrontale sullo stesso insieme di scene e dimensioni. Conserva anche risultati negativi. Mantieni un set finale non usato per scegliere ogni parametro: riduce la scelta opportunistica della configurazione migliore su un unico caso.
+
+\textbf{Renderer:} usa scene riproducibili uniformi, concentrate, con molte sovrapposizioni, raggi diversi e casi di bordo; combina risoluzioni e centinaia/migliaia di forme richieste. I sintetici sono naturali per questo input: documenta generatore, seed, distribuzioni, provenienza di eventuali scene reali e perché sono rappresentative. Non cercare immagini mediche solo perché altre consegne le citano.
+
+\subsection{Laboratorio: raccogliere campioni reali}
+Il demo esegue $y_i=x_i^2$ e una riduzione, con dati interi esattamente rappresentabili nel range ammesso. Due warm-up sono esclusi; ogni risultato è controllato elemento per elemento e nel totale fuori dal timer. È intenzionalmente un kernel semplice: \textbf{non deve raggiungere i 10 s del progetto e non dimostra prestazioni del renderer}. Le allocazioni sono seriali e la verifica fra campioni influenza lo stato delle cache: è un esperimento caldo dichiarato, non un benchmark NUMA.
+\begin{lstlisting}[language={}]
+mkdir -p results/demo
+./build-release/omp_demo seq 1000000 10 > results/demo/seq.csv
+# Esempio per macchina con almeno 4 core fisici disponibili.
+for p in 1 2 4; do
+  for sched in static dynamic,16 guided,16; do
+    OMP_NUM_THREADS="$p" OMP_DYNAMIC=false OMP_PLACES=cores OMP_PROC_BIND=close \
+      OMP_SCHEDULE="$sched" ./build-release/omp_demo omp 1000000 10 \
+      > "results/demo/omp-p${p}-${sched}.csv"
+  done
+done
+\end{lstlisting}
+Questa sequenza è uno \emph{smoke esperimentale ordinato}, non randomizza la matrice: per le misure finali alterna l'ordine secondo il protocollo. Ripeti con altre dimensioni e con \texttt{build-scalar}, salvando in un'altra cartella. Per il progetto usa lo stesso principio ma un CSV più ricco: scena/hash/seed, $W,H,N$, variante, tile, layout, SIMD, thread richiesti/effettivi, scheduling/chunk, affinity, perimetro, ripetizione, secondi, errore e validazione. Collega a ogni campagna un manifest con commit, macchina, toolchain e flag. Non mischiare campagne incompatibili nello stesso aggregato.
+
+\subsection{Analizzare: definizioni che non devono cambiare fra grafici}
+Con lo stesso input e perimetro, definisci
+\[
+S_{\rm seq}(p)=\frac{\overline{T}_{\rm seq}}{\overline{T}_{\rm omp}(p)},\quad
+E(p)=\frac{S_{\rm seq}(p)}p,\quad
+S_{\rm omp1}(p)=\frac{\overline{T}_{\rm omp}(1)}{\overline{T}_{\rm omp}(p)}.
+\]
+Il primo è lo speedup richiesto rispetto al sequenziale; il terzo isola la scalabilità della variante OpenMP ma \textbf{non sostituisce} il primo. Qui si usano rapporti di \emph{medie}, non media dei rapporti; scegli un estimatore e mantienilo. Per SIMD mostra sia confronti a SIMD costante sia il guadagno complessivo dalla baseline, con denominatori espliciti.
+
+\textbf{Strong scaling:} problema fisso, cambia $p$. \textbf{Weak scaling (extra):} cresce il lavoro proporzionalmente a $p$; identifica che cosa è ``lavoro''. Se il renderer ingenuo costa $WHN$, raddoppiare sia area sia numero di forme quadruplica il lavoro, non lo raddoppia. Per weak scaling si può riportare $E_w(p)=T(1,n_1)/T(p,n_p)$ con $W(n_p)\simeq pW(n_1)$, dichiarando modello e limiti. Gustafson descrive workload scalati; non giustifica uno speedup a dimensione fissa incompatibile con il lavoro svolto.
+
+Lo script allegato analizza \emph{solo il formato del demo}: richiede almeno cinque campioni per configurazione e una baseline sequenziale a pari $n$/SIMD, controlla campioni e checksum, produce statistiche e grafici etichettati. Non interpreta automaticamente scene, layout o compilatori del futuro renderer.
+\begin{lstlisting}[language={}]
+# Ambiente Python isolato; installazione una volta sola.
+python3 -m venv .venv-guida
+.venv-guida/bin/python -m pip install matplotlib
+.venv-guida/bin/python -m pip freeze > results/python-packages.txt
+.venv-guida/bin/python guida_esempi/analizza.py results/demo/*.csv \
+    --out results/demo/analysis
+\end{lstlisting}
+Output: \path{summary.csv}, \path{tempi.pdf}, \path{speedup.pdf}. Le bande sono IC 95\% bootstrap percentile, 3000 ricampionamenti, seed 2026, della media e del rapporto fra medie; per dati diversi i gruppi sono ricampionati separatamente. Non sono intervalli di previsione né prove di assenza di bias. Con 5--10 campioni o campioni correlati la stima è fragile: più run indipendenti rafforzano la conclusione. Le bande dei grafici non sostituiscono una didascalia con perimetro, macchina, ripetizioni e metodo statistico.
+
+\subsection{Interpretare prima di concludere}
+\begin{itemize}
+\item \textbf{Saturazione:} controlla frazione seriale, bandwidth, sbilanciamento, task troppo piccoli e contesa. Confronta uno e più thread e osserva il profilo, non solo il tempo finale.
+\item \textbf{Peggioramento con più thread:} overhead, locality/NUMA, false sharing, SMT o risorse condivise; non chiamarlo ``OpenMP inefficiente'' senza isolare la causa.
+\item \textbf{Speedup superlineare:} può derivare da cache e working set più piccoli, ma anche da baseline debole, lavoro diverso, turbo o errore di misura. Verifica prima di celebrarlo.
+\item \textbf{Una variante perde:} è un risultato utile se spieghi più test pixel--forma, preprocessing, overhead dei chunk o traffico. Correlazione con una metrica non è prova causale: fai un esperimento controllato.
+\end{itemize}
+\esito{campioni grezzi conservati, baseline corrette, incertezza visibile e conclusioni limitate a ciò che gli esperimenti dimostrano.}
+
+\section{Passo 11 --- Scrivere il report che regge le domande}
+\subsection{Indice aderente alle slide 42--43}
+Non riempire pagine con la teoria del corso: ogni sezione deve rispondere a una domanda sul tuo codice o sui tuoi dati. Le quantità indicative sotto sono suggerimenti di scrittura, non limiti del docente.
+\begin{enumerate}
+\item \textbf{Abstract.} Problema, approccio, miglior risultato \emph{con contesto}: input, macchina, thread e baseline. Scrivilo per ultimo; non ``veloce fino a $X$'' senza denominatore e perimetro.
+\item \textbf{Introduction.} Motivazione, difficoltà computazionale, obiettivi e ambito. Precisa regole e ciò che non stai studiando; per il renderer esplicita ordine Z e trasparenza.
+\item \textbf{Algorithm Description.} Algoritmo sequenziale/pseudocodice, complessità temporale e spaziale, pipeline e sezioni parallelizzabili. Spiega dipendenze, non solo che ``i dati sono molti''.
+\item \textbf{Parallel Implementation.} Decomposizione e ownership, direttive usate e ragione, sincronizzazione, SIMD, layout/memoria, granularità e varianti. Mostra brevi frammenti decisivi, non tutto il sorgente. Dimostra perché ordine e risultato sono preservati; racconta problemi incontrati e soluzioni.
+\item \textbf{Experimental Setup.} Hardware e software completi, runtime, compilatore e flag, dataset con fonti, preprocessing e seed, parametri e limiti delle risorse. Definisci timer, confini, warm-up, ripetizioni, statistica e IC, affinity e gestione degli outlier. Metti i comandi riproducibili nel README e richiamali.
+\item \textbf{Results and Analysis.} Come hai validato, casi e soglie/errori osservati, controlli dinamici; poi tempi, speedup per più dimensioni, strong scaling, parametri e confronto strategie. Weak scaling se svolto, altrimenti dichiarato extra non svolto. Analizza il collo di bottiglia con evidenze, non soltanto grafici.
+\item \textbf{Discussion.} Interpreta in rapporto ad Amdahl e, se pertinente, Gustafson; quantifica o isola overhead e limiti. Distingui osservazioni da ipotesi, generalizzazioni da risultati di quella macchina. Includi lezioni apprese e risultati negativi utili.
+\item \textbf{Conclusions.} Cosa hai ottenuto, migliore configurazione \emph{per quali carichi}, compromessi e suggerimenti futuri realistici. Il lavoro futuro non giustifica requisiti mancanti.
+\item \textbf{References.} Slide/documentazione, articoli, codice esterno e dataset con fonte e licenza. Cita ciò che usi o confronti, non una bibliografia ornamentale.
+\end{enumerate}
+
+\subsection{Il pacchetto minimo di evidenze convincenti}
+\begin{itemize}
+\item Una tabella di correttezza per famiglie di casi e varianti: quanti input, confronto esatto/tolleranza, errore massimo, esito e configurazioni sanitizer realmente eseguite.
+\item Tempi assoluti oltre agli speedup; una figura strong scaling con più dimensioni, denominatore esplicito, linea ideale e incertezza. Non nascondere che il caso piccolo è più lento in parallelo.
+\item Confronti leggibili di strategie, scheduling/chunk, layout/accessi e SIMD, motivando i fattori non pertinenti. Per il renderer separa preparazione, rendering e totale computazionale.
+\item Un'evidenza del collo di bottiglia (profilo, attese, traffico o esperimento isolante) e una spiegazione della saturazione. Se l'hardware non espone i contatori, dichiaralo e usa ciò che puoi misurare; non inventare cache miss.
+\item Campioni grezzi e script di analisi legati alla versione sorgenti; configurazioni escluse e relativo motivo. Confronta differenze rispetto alla dispersione: un 1\% con rumore maggiore non prova un miglioramento.
+\end{itemize}
+
+\textbf{Per ogni figura:} titolo informativo, assi con unità, legenda, didascalia con dataset/dimensioni, hardware richiamato, baseline/perimetro, numero di run e significato delle barre/bande. Poche curve per pannello; non usare scale che nascondano il peggioramento. Non sommare costi inclusivi del profilo né presentare la simulazione cache come misura hardware.
+
+\subsection{Autodifesa tecnica: domanda, prova, limite}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{.31\linewidth}Y@{}}
+\toprule
+Domanda del docente & Risposta da poter sostenere con un artefatto \\
+\midrule
+``Perché è corretto?'' & Specifica, ownership e precedenze; oracolo e test; i sanitizer integrano la prova, non la sostituiscono. \\
+``È merito di OpenMP?'' & Baseline ottimizzata, variante a un thread, SIMD controllata e lavoro equivalente o differenze algoritmiche dichiarate. \\
+``Come ripeto il numero?'' & Commit/tag, input/hash/seed, comando di build/run, ambiente, campioni e script che rigenera la figura. \\
+``Perché non scala?'' & Limite teorico motivato, profilo o esperimento controllato su overhead, bilanciamento o memoria. \\
+``Funziona in generale?'' & Più dimensioni/distribuzioni, casi limite e limiti espliciti; non promettere tutte le CPU o tutti gli input. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Un report solido non è ``inattaccabile'' perché omette limiti: lo è nella misura in cui rende controllabili le affermazioni e non dice più di ciò che dimostra.
+\esito{ogni numero è rintracciabile e ogni conclusione rimanda a una misura o a una dimostrazione identificabile.}
+
+\section{Passo 12 --- Preparare presentazione e consegna}
+\subsection{Presentazione: rispettare il tempo}
+La slide 44 fissa \textbf{10--12 minuti + 3--5 minuti di domande}. Le finestre per sezione sono indicative: non sommarle per superare il totale. Una scaletta pratica da 11 minuti è: problema 1.5 min, metodo 3 min, risultati 4.5 min, conclusioni 2 min.
+
+Mostra problema e difficoltà, baseline e scelta parallela, ottimizzazioni decisive, curve di speedup, migliore configurazione e un risultato interessante anche negativo. Evita muri di codice. Prova il cronometro; prepara slide di riserva per prova di correttezza, parametri e dettagli hardware. Demo breve/immagini se possibile, con alternativa pronta se l'esecuzione dal vivo non è disponibile.
+
+\subsection{Repository e riproduzione da ambiente pulito}
+Mantieni separati sorgenti, input/generatori, configurazioni degli esperimenti, risultati grezzi, analisi, figure, report e slide. Non serve una struttura complessa: serve che un altro capisca dove siano. Evita binari e build temporanee nel controllo versione; pubblica dati necessari e piccoli oppure istruzioni di download/generazione, hash e licenze. Mai credenziali o dataset non redistribuibili in una repository pubblica.
+
+Il README deve contenere prerequisiti/versioni, comandi esatti di compilazione, esecuzione e verifica, tabella dei parametri con unità/default/range, fonte dati e comandi per riprodurre grafici e report. Non lasciare sezioni vuote. Effettua una riproduzione con directory di build nuova e solo gli artefatti pubblicati; se lavori in coppia entrambi devono saperla svolgere e spiegare.
+
+\subsection{Checklist finale, nell'ordine giusto}
+\begin{enumerate}
+\item Specifica completa e uniforme: input/output, confini, Z/pareggi, numerica e perimetro.
+\item Sequenziale corretto e ragionevolmente ottimizzato; algoritmo parallelo motivato e non soltanto ``pragma aggiunto''.
+\item Validazione completa su casi normali/limite, thread e schedule; logs sanitizer realmente raccolti prima dei tempi.
+\item SIMD applicata dove possibile e confronto controllato on/off; motivazione di impedimenti reali.
+\item Dataset/carichi sufficienti e rappresentativi; risoluzioni e numero di forme coerenti con la consegna scelta.
+\item Thread fino al limite sensato delle risorse, scheduling/chunk e fattori richiesti esplorati o motivatamente non applicabili.
+\item Warm-up scartati, almeno 5--10 misure, statistiche complete/IC e campioni grezzi. Stesso input, lavoro, flag e confini nei confronti.
+\item Tempi assoluti, speedup dal sequenziale, strong scaling e colli di bottiglia; non sostituire il tutto con solo $S_{\rm omp1}$.
+\item Report completo secondo slide 42--43; tutte le figure leggibili e rigenerabili, nessun numero senza fonte.
+\item Repository pubblica pulita/documentata, README operativo, fonti/licenze, commit e tag; modalità/scadenza finale verificate sul canale del corso.
+\item Presentazione entro 10--12 min, riserva per domande e capacità di spiegare ogni direttiva e ogni risultato.
+\end{enumerate}
+\esito{una persona può ricostruire il risultato senza istruzioni private; tu puoi spiegarne correttezza, costo e limiti.}
+
+\appendix
+\section{Laboratorio allegato: sorgente completo e uso corretto}
+Il file seguente è \path{guida_esempi/omp_demo.cpp}. Il limite su $n$ mantiene la somma di quadrati interi esatta in \texttt{double}; questa proprietà è particolare del demo, \emph{non} una regola per le riduzioni floating point. Il parametro SIMD riguarda sia il ramo sequenziale sia quello parallelo, per confronti equi. Numero di thread e ambiente sono interrogati fuori dal tratto temporizzato; nei benchmark definitivi verifica comunque la stabilità del team e delle risorse.
+
+Gli allegati \path{CMakeLists.txt} e \path{analizza.py} sono leggibili e riusabili come esempi di metodo. Lo script produce analisi dei \emph{tuoi campioni}; non contiene valori prestazionali preconfezionati. Non usare i risultati del demo come risultati del progetto.
+\lstinputlisting[language=C++]{guida_esempi/omp_demo.cpp}
+
+\subsection{Verifiche degli allegati, non risultati del progetto}
+Su Linux con GCC 15.2 sono state compilate le build Release, scalare e ASan/UBSan e la compilazione diretta con report SIMD. Il laboratorio ha superato 32 scenari (quattro dimensioni, fra cui 1 e 10003, rami sequenziale/OpenMP, 1/2/4 thread e scheduling diversi, SIMD on/off), cinque casi di input non valido e un run ASan/UBSan senza segnalazioni. Il report GCC identifica loop del sorgente vettorizzati; l'analisi ha prodotto statistiche per otto configurazioni e due PDF.
+
+Le quattro funzioni del passo 3 sono state estratte dal testo, compilate con GCC/OpenMP e confrontate con riferimenti sequenziali: 60 casi per ciascuna esecuzione con 1, 2 e 4 thread, più gli stessi 60 casi con ASan/UBSan a 4 thread, senza segnalazioni. I casi includono input vuoti dove ammessi, collisioni su un unico bin, estremi fissi, passi temporali pari/dispari e blocchi scan completi/parziali. Le prove verificano risultati e sentinelle ai bordi dei buffer; non sono misure prestazionali né una prova generale di race freedom.
+
+Il flusso TSan/Archer non è stato eseguito qui: CMake con Clang 21.1.8 non trova il runtime OpenMP di sviluppo. Anche \texttt{perf stat} è stato tentato ma l'accesso agli eventi è negato dalla politica locale (\path{perf_event_paranoid=4}). I comandi relativi restano documentati dalle fonti ufficiali, non vengono dichiarati verificati su questa macchina. Neppure i percorsi macOS/Windows, gperftools, Valgrind e gli strumenti avanzati sono stati eseguiti qui. Queste limitazioni di verifica del manuale non esonerano dai controlli richiesti sul progetto, da svolgere su un ambiente idoneo.
+
+\section{Fonti e rimandi essenziali}
+\begin{thebibliography}{99}
+\bibitem[P]{progetto} M. Bertini, \emph{Mid-term programming assignments -- Parallel Programming}, \path{../Slides/OpenMPproject.pdf}. Requisiti 2--4; renderer 23--24; metodologia/report/consegna 37--47. Le parti omesse dalla lettura automatica sono state verificate con estrazione per singola pagina.
+\bibitem[A]{appunti} \path{../DispensePersonali/introduction.tex} e relativo PDF. In particolare: progettazione 05--08; modello, direttive e sincronizzazione 14--19; memoria/stencil/località 20--22; sanitizer 23; timing/profiling 24. Fonti slide: \path{parallelization.pdf}, \path{Vectorization.pdf}, \path{OpenMP.pdf}, \path{OpenMPdirectives.pdf}, \path{OpenMPoptimization.pdf}, \path{OpenMPsanitizer.pdf}, \path{OpenMPprofiling.pdf}, nella cartella \path{../Slides/}.
+\bibitem[O]{omp} OpenMP ARB, \emph{OpenMP API Specification 5.2}, riferimento semantico (il supporto effettivo dipende dalla toolchain): \url{https://www.openmp.org/spec-html/5.2/openmp.html}. Versioni della specifica: \url{https://www.openmp.org/specifications/}.
+\bibitem[R]{reduction} OpenMP 5.2, \emph{reduction Clause}, copie private, inizializzazione e combinazione: \url{https://www.openmp.org/spec-html/5.2/openmpsu52.html}.
+\bibitem[S]{simd} OpenMP 5.2, \emph{simd Construct}, semantica e restrizioni: \url{https://www.openmp.org/spec-html/5.2/openmpse60.html}.
+\bibitem[C]{cmake} Kitware, \emph{FindOpenMP}, target importati e rilevamento delle dipendenze: \url{https://cmake.org/cmake/help/latest/module/FindOpenMP.html}.
+\bibitem[G1]{gccopt} GCC, \emph{Options That Control Optimization}, ottimizzazione, vettorizzazione, floating point e flag dipendenti dalla versione: \url{https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html}.
+\bibitem[G2]{gccdev} GCC, \emph{Developer Options}, sezione \texttt{-fopt-info}: \url{https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html}.
+\bibitem[T]{tsan} LLVM/Clang, \emph{ThreadSanitizer}, uso, piattaforme, limiti e opzioni: \url{https://clang.llvm.org/docs/ThreadSanitizer.html}.
+\bibitem[L]{archer} LLVM OpenMP, \emph{Archer README}, annotazione delle sincronizzazioni OpenMP, caricamento e opzioni: \url{https://github.com/llvm/llvm-project/blob/main/openmp/tools/archer/README.md}.
+\bibitem[F]{perf} perf wiki, \emph{Tutorial}, raccolta di contatori e sampling: \url{https://perfwiki.github.io/main/tutorial/}.
+\bibitem[V]{callgrind} Valgrind, \emph{Callgrind manual}, eventi, annotazione e modello cache: \url{https://valgrind.org/docs/manual/cl-manual.html}.
+\end{thebibliography}
+\end{document}
