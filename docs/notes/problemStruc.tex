@@ -1,4 +1,4 @@
-\documentclass[openany]{article}
+\documentclass{article}
 \usepackage{graphicx} 
 \usepackage{blindtext}
 \usepackage{bbm}
@@ -202,6 +202,242 @@ O(NWH+N\log N)
 dove \(O(N\log N)\) è il costo dell'ordinamento dei cerchi, mentre $O(NWH)$ costituisce un limite superiore per il costo del rendering.
 
 Tuttavia con questo algoritmo si testano tutti i pixel all'interno del rettangolo contenente il cerchio, mentre si potrebbero determinare per ogni riga l'intervallo di pixel coperti dal cerchio. Ma poiché si andrebbe ad ottimizzare solo il fattore costante e il costo computazionale dell'algoritmo nel caso peggiore rimarrebbe lo stesso, allora si mantiene come \textit{baseline} l'algoritmo precedente (non è neanche detto che sia più veloce il secondo algoritmo, causa operazioni più complesse) (tuttavia questo vantaggio potrebbe non essere trascurabile). 
+
+
+\section{Data Generating Process}
+
+La soluzione più semplice sarebbe quella di determinare i dataset di cerchi in maniera casuale, questo una volta determinate le risoluzioni il numero di cerchi che andranno a comporre l'immagine. 
+
+Tuttavia, per curiosità personale, per attinenza al Corso di Studi e poiché la parte di DGP era esclusa dalle richieste esplicite di progetto si è deciso di seguire un approccio diverso. 
+
+Si è scelta un'immagine di riferimento, che è l'opera di Fortunato Depero del 1930: \textit{Grattacieli e tunnel} (In particolare è un ritaglio 4096x4096 dell'opera).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\textwidth]{/home/giacomo-manfucci/Desktop/Universita/intelligenzaArtificiale/Parallel/progettoOpenMP/data/original4096.png}
+    \caption{Immagine di riferimento utilizzata per la generazione dei dataset.}
+    \label{fig:original}
+\end{figure}
+
+L'idea è dunque generare i vari dataset di cerchi affinché poi nel rendering ricreino l'immagine in questione. 
+
+Dopo aver consultato due progetti/articoli esistenti sull'argomento: 
+
+\begin{itemize}
+	\item \textit{Primitive}
+\cite{fogleman2016primitive}, che ricostruisce immagini selezionando
+iterativamente primitive geometriche in grado di ridurre
+l'errore di ricostruzione.
+    \item  Il lavoro di Secord \cite{secord2002weighted}, che studia il posizionamento
+di primitive grafiche in funzione delle caratteristiche
+dell'immagine.
+\end{itemize}
+
+si è chiesto a GPT-6.1 Sol di creare l'algoritmo di generazione dati, nella forma del problema specifico descritto nelle sezioni precedenti prendendo spunto da questi due lavori esistenti. 
+
+Dopo alcune correzioni e test specifici si è arrivati alla forma corrente dell'algoritmo, che è stato denominato \textit{Adaptive Multiscale Circle
+Approximation} (AMCA) ed ha la seguente struttura 
+
+\begin{algorithm}[H]
+\caption{Adaptive Multiscale Circle Approximation (AMCA)}
+\label{alg:amca}
+\begin{algorithmic}[1]
+
+\Require Immagine di riferimento $T$, numero di cerchi $N$, seed $s$
+\Ensure Sequenza ordinata di cerchi $\mathcal{C}$
+
+\State Inizializza l'immagine $I$ con pixel bianchi
+\State $\mathcal{C} \gets \emptyset$
+\State Calcola i pesi di campionamento dall'immagine
+\State Precalcola le estensioni orizzontali dei dischi
+       per $r \in [50,250]$
+
+\While{$|\mathcal{C}| < N$}
+
+    \State Seleziona la dimensione dei tile
+    \State Suddividi $I$ in tile disgiunti traslati casualmente
+
+    \ForAll{tile $Q$ \textbf{in parallelo}}
+
+        \State $\mathcal{B} \gets \emptyset$
+
+        \For{$j = 1,\ldots,12$}
+
+            \State Campiona 8 centri candidati nel tile $Q$
+            \State Seleziona il centro con maggior errore residuo
+            \State Campiona un raggio valido $r \in [50,250]$
+
+            \State Stima colore, opacità e miglioramento ottimali
+            \State utilizzando un sottoinsieme dei pixel
+
+            \State Inserisci il candidato tra i tre migliori
+            \State candidati approssimati in $\mathcal{B}$
+
+        \EndFor
+
+        \State $C_Q \gets \varnothing$
+
+        \ForAll{$C \in \mathcal{B}$ in ordine di miglioramento decrescente}
+
+            \State Ricalcola colore e opacità su tutti i pixel
+            \State Verifica il miglioramento effettivo
+
+            \If{$\Delta E(C) > 0$}
+                \State $C_Q \gets C$
+                \State \textbf{interrompi il ciclo}
+            \EndIf
+
+        \EndFor
+
+        \If{$C_Q = \varnothing$}
+            \State Valuta un ulteriore candidato di raggio minimo
+            \State Accettalo solo se il miglioramento è positivo
+        \EndIf
+
+    \EndFor
+
+    \State Aggiungi i cerchi accettati in ordine di indice del tile,
+           rispettando il numero massimo $N$
+
+    \State Disegna i cerchi accettati \textbf{in parallelo}
+    \State sui rispettivi tile disgiunti
+
+    \If{$|\mathcal{C}| \in \{10^4,10^5,10^6\}$}
+        \State Salva il corrispondente dataset CSV
+    \EndIf
+
+    \State Salva periodicamente un checkpoint
+
+    \If{viene raggiunto il limite di stagnazione}
+        \State \textbf{termina con errore}
+    \EndIf
+
+\EndWhile
+
+\State \Return $\mathcal{C}$
+
+\end{algorithmic}
+\end{algorithm}
+
+
+
+Per ciascuna risoluzione dell'immagine (1024x1024, 2048x2048, 4096x4096) sono stati generati
+tre dataset contenenti rispettivamente $10^4$, $10^5$ e $10^6$
+cerchi. I dataset condividono la stessa sequenza iniziale
+di cerchi, consentendo di confrontare carichi computazionali
+crescenti mantenendo invariata la scena di riferimento.
+
+Una volta determinata la bontà dell'algoritmo tramite alcune prove test (in realtà presenta ancora una criticità evidente che ho riscontrato facendo alcuni test, ma che non è ancora risolta. Nel formato 1024x1024, per esempio, la generazione del dataset da 1 milione di cerchi ha presentato un progressivo rallentamento di generazione di questi, causa difficoltà a trovare nuovi cerchi "migliorativi" dell'immagine. Questo era un comportamento atteso dell'algoritmo riportato sopra, tuttavia si ritiene sia ancora passibile di miglioramenti) si è demandata interamente l'implementazione di questo a GPT-6.1 Sol.  
+
+
+
+\section{Ambiente di esecuzione}
+
+La generazione dei dataset e le successive esecuzioni del renderer sono state eseguite su una macchina virtuale
+Google Cloud Compute Engine,
+situata nella zona \texttt{europe-west8-b} (Milano).
+
+La configurazione hardware e software utilizzata è la seguente:
+
+\begin{itemize}
+    \item \textbf{Tipo di macchina:} \texttt{n4-custom-12-24576}
+    (Google Cloud N4).
+    \item \textbf{CPU:} 12 vCPU, architettura x86-64.
+    \item \textbf{Memoria RAM:} 24 GB.
+    \item \textbf{GPU:} assente.
+    \item \textbf{Sistema operativo:} Debian GNU/Linux 13 (Trixie).
+    \item \textbf{Archiviazione:} Hyperdisk Balanced da 25 GB.
+\end{itemize}
+
+Il generatore, implementato in C17 e parallelizzato mediante
+OpenMP, è stato eseguito sfruttando le 12 vCPU disponibili,
+con una distribuzione dinamica dei thread tra le diverse
+risoluzioni.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\begin{thebibliography}{9}
+
+\bibitem{fogleman2016primitive}
+M. Fogleman,
+\textit{Primitive: Reproducing Images with Geometric Primitives},
+2016.
+\url{https://github.com/fogleman/primitive}
+
+\bibitem{secord2002weighted}
+A. Secord,
+\textit{Weighted Voronoi Stippling},
+Proceedings of the 2nd International Symposium on
+Non-Photorealistic Animation and Rendering (NPAR),
+pp. 37--43, 2002.
+
+\end{thebibliography}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
