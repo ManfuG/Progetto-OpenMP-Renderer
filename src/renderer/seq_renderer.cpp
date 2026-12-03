@@ -42,8 +42,7 @@ std::vector<Circle> loadCircles(const std::string& filename) {
         std::istringstream ss(line);
         Circle c;
 
-        if (!(ss >> c.x >> c.y >> c.z >> c.r
-            >> c.R >> c.G >> c.B >> c.alpha)) {
+        if (!(ss >> c.x >> c.y >> c.z >> c.r >> c.R >> c.G >> c.B >> c.alpha)) {
             throw std::runtime_error("Riga CSV non valida");
         }
 
@@ -56,9 +55,7 @@ std::vector<Circle> loadCircles(const std::string& filename) {
 // Conversione dei valori RGB in valori interi tra 0 e 255 per poi avere l'immagine in formato PNG
 
 unsigned char toByte(double value) {
-    return static_cast<unsigned char>(
-        std::lround(255.0 * std::clamp(value, 0.0, 1.0))
-    );
+    return static_cast<unsigned char>(std::lround(255.0 * std::clamp(value, 0.0, 1.0)));
 }
 
 // Funzione di trasformazione immagine in formato PNG
@@ -84,7 +81,6 @@ void savePNG(const std::string& filename, const std::vector<Pixel>& image, int W
 
     // Scrittura del file
     if (!png_image_write_to_file(&png, filename.c_str(), 0, bytes.data(), 0, nullptr)) {
-
         throw std::runtime_error(png.message);
     }
 }
@@ -98,10 +94,7 @@ int main(int, char* argv[]) {
     const int W = std::stoi(argv[2]);
     const int H = W;
 
-    std::vector<Pixel> image(
-        static_cast<size_t>(W) * H,
-        Pixel{1.0, 1.0, 1.0}
-    );
+    std::vector<Pixel> image(static_cast<size_t>(W) * H, Pixel{1.0, 1.0, 1.0});
 
     // Caricamento dei dati (i dati sono stati generati già ordinati per z, quindi non serve riordinarli)
 
