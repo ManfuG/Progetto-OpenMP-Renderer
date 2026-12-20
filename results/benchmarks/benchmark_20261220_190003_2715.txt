@@ -1,0 +1,93 @@
+# BENCHMARK RENDERER C++ / OPENMP
+# Data: 2026-12-20T19:00:03+00:00
+# Host: parallel-project
+# Kernel: Linux 6.12.118+deb13-cloud-amd64 x86_64 GNU/Linux
+# Compilatore: g++ (Debian 14.2.0-19) 14.2.0
+# libpng: 1.6.48
+# Flag comuni: -std=c++17 -O3 -march=native -ffp-contract=off -Wall -Wextra -Wpedantic
+# Flag aggiuntivi per i paralleli: -fopenmp
+# Thread: 1 4 12 | Tile: 64 128 | Ripetizioni: 1
+# Risoluzioni: 1024 | Dataset: 10k
+# OMP_DYNAMIC=FALSE OMP_PLACES=threads OMP_PROC_BIND=close
+# OMP_THREAD_LIMIT=default
+# PNG durante benchmark: seq=salva tile_opt=--no-png
+# Tempi in secondi, esclusi caricamento CSV e scrittura PNG.
+# Hardware:
+# Architecture:                            x86_64
+# CPU op-mode(s):                          32-bit, 64-bit
+# Address sizes:                           52 bits physical, 57 bits virtual
+# Byte Order:                              Little Endian
+# CPU(s):                                  12
+# On-line CPU(s) list:                     0-11
+# Vendor ID:                               GenuineIntel
+# Model name:                              INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+# CPU family:                              6
+# Model:                                   207
+# Thread(s) per core:                      2
+# Core(s) per socket:                      6
+# Socket(s):                               1
+# Stepping:                                2
+# BogoMIPS:                                4200.00
+# Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch ssbd ibrs ibpb stibp ibrs_enhanced fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx_vnni avx512_bf16 wbnoinvd arat avx512vbmi umip avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid cldemote movdiri movdir64b fsrm md_clear serialize tsxldtrk amx_bf16 avx512_fp16 amx_tile amx_int8 arch_capabilities
+# Hypervisor vendor:                       KVM
+# Virtualization type:                     full
+# L1d cache:                               288 KiB (6 instances)
+# L1i cache:                               192 KiB (6 instances)
+# L2 cache:                                12 MiB (6 instances)
+# L3 cache:                                260 MiB (1 instance)
+# NUMA node(s):                            1
+# NUMA node0 CPU(s):                       0-11
+# Vulnerability Gather data sampling:      Not affected
+# Vulnerability Indirect target selection: Not affected
+# Vulnerability Itlb multihit:             Not affected
+# Vulnerability L1tf:                      Not affected
+# Vulnerability Mds:                       Not affected
+# Vulnerability Meltdown:                  Not affected
+# Vulnerability Mmio stale data:           Not affected
+# Vulnerability Reg file data sampling:    Not affected
+# Vulnerability Retbleed:                  Not affected
+# Vulnerability Spec rstack overflow:      Not affected
+# Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+# Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+# Vulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S
+# Vulnerability Srbds:                     Not affected
+# Vulnerability Tsa:                       Not affected
+# Vulnerability Tsx async abort:           Not affected
+# Vulnerability Vmscape:                   Not affected
+#                total        used        free      shared  buff/cache   available
+# Mem:            23Gi       870Mi        22Gi       592Ki       815Mi        22Gi
+# Swap:             0B          0B          0B
+# SHA256 dei sorgenti e dei dataset:
+# 24ddef2183e29313673fb56009f72ec3c388360ed7ef6aeb3691d0559825dffe  /home/giacomo-manfucci/src/renderer/seq_renderer.cpp
+# 1c2227516549d2d0c6edea9df33939e7f132502887878f4790f6137b3e1db884  /home/giacomo-manfucci/src/renderer/par_renderer.cpp
+# 57295ba1fe58131c6038d9ad4c9d5eb1614d014338eecbed5a3e8b67c7716baa  /home/giacomo-manfucci/data/1024x1024/circles_10k.csv
+# Verifica di correttezza (confronto PNG byte per byte):
+# OK 1024 10k threads=12 tile=128
+# BEGIN RAW
+renderer	resolution	circles	threads	tile	run	preprocessing_s	rasterization_s	total_s
+seq	1024	10k	1	-	1	-	-	0.342661
+tile_opt	1024	10k	1	64	1	0.000889	0.104463	0.105352
+tile_opt	1024	10k	4	64	1	0.000750	0.042229	0.042979
+tile_opt	1024	10k	12	64	1	0.000928	0.016530	0.017458
+tile_opt	1024	10k	1	128	1	0.000654	0.109280	0.109934
+tile_opt	1024	10k	4	128	1	0.000733	0.047208	0.047941
+tile_opt	1024	10k	12	128	1	0.000775	0.017469	0.018244
+
+# END RAW
+# BEGIN SUMMARY
+# speedup_seq = T_seq / T(P); speedup_rel = T(1) / T(P) per stesso renderer e tile.
+# efficiency_rel = speedup_rel / P.
+renderer	resolution	circles	threads	tile	reps	median_s	min_s	max_s	median_pre_s	median_raster_s	speedup_seq	efficiency_seq	speedup_rel	efficiency_rel
+seq	1024	10k	1	-	1	0.342661	0.342661	0.342661	-	-	1.000000	1.000000	1.000000	1.000000
+tile_opt	1024	10k	1	64	1	0.105352	0.105352	0.105352	0.000889	0.104463	3.252534	3.252534	1.000000	1.000000
+tile_opt	1024	10k	1	128	1	0.109934	0.109934	0.109934	0.000654	0.109280	3.116970	3.116970	1.000000	1.000000
+tile_opt	1024	10k	4	64	1	0.042979	0.042979	0.042979	0.000750	0.042229	7.972754	1.993189	2.451244	0.612811
+tile_opt	1024	10k	4	128	1	0.047941	0.047941	0.047941	0.000733	0.047208	7.147556	1.786889	2.293110	0.573278
+tile_opt	1024	10k	12	64	1	0.017458	0.017458	0.017458	0.000928	0.016530	19.627735	1.635645	6.034597	0.502883
+tile_opt	1024	10k	12	128	1	0.018244	0.018244	0.018244	0.000775	0.017469	18.782120	1.565177	6.025762	0.502147
+# END SUMMARY
+# BEGIN BEST (migliore mediana per dataset e renderer parallelo)
+renderer	resolution	circles	threads	tile	median_s	speedup_seq
+tile_opt	1024	10k	12	64	0.017458	19.627735
+# END BEST
+# COMPLETATO: 2026-12-20T19:00:08+00:00
